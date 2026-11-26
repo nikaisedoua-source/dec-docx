@@ -6,9 +6,12 @@ La section **Sauvegarde & cloud** utilise un dossier déjà synchronisé par
 l'application de stockage de l'utilisateur. Elle ne se connecte pas aux API
 cloud et ne gère ni mot de passe ni jeton OAuth. Choisir le nom d'un service
 ne suffit pas à activer sa synchronisation : il faut choisir son vrai dossier
-synchronisé, avec le client cloud installé et connecté.
+synchronisé, avec le client cloud installé et connecté. Pour Dropbox, choisissez
+le dossier Dropbox présent sur l’appareil et synchronisé par son client. Les
+liens de partage se créent ensuite dans Dropbox ; DEC DOCX conserve son rôle de
+préparation et de sauvegarde des documents Word.
 
-1. Installer et connecter MEGA, Google Drive, OneDrive ou iCloud Drive.
+1. Installer et connecter Dropbox, MEGA, Google Drive, OneDrive ou iCloud Drive.
 2. Dans DEC DOCX, choisir le service puis **Relier un dossier synchronisé**.
 3. Sélectionner le dossier géré par ce service.
 4. Générer un Word puis **Sauvegarder le dernier Word**.
@@ -58,6 +61,7 @@ DEC DOCX. Les offres peuvent changer et certains comptes ont des conditions.
 - Google Drive : jusqu'à 15 Go partagés avec Gmail/Photos : https://support.google.com/drive/answer/9312312?hl=en
 - OneDrive : 5 Go partagés : https://support.microsoft.com/en-us/onedrive/microsoft-storage-faqs
 - iCloud : 5 Go partagés : https://support.apple.com/en-ca/guide/icloud/mm3d17a80e23/1.0/icloud/1.0
+- Dropbox : le quota dépend de l’offre du compte : https://www.dropbox.com/
 
 ## Vérification
 

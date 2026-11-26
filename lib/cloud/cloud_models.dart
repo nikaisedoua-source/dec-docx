@@ -57,6 +57,12 @@ const cloudProviders = <String, ({String quota, String url, String note})>{
     url: 'https://onedrive.live.com/',
     note: 'Espace partagé avec les autres services Microsoft du compte.',
   ),
+  'Dropbox': (
+    quota: 'Selon votre compte',
+    url: 'https://www.dropbox.com/',
+    note:
+        'Reliez le dossier Dropbox déjà synchronisé pour enregistrer et retrouver vos Word. Gérez leurs liens de partage dans Dropbox.',
+  ),
   'iCloud Drive': (
     quota: '5 Go gratuits',
     url: 'https://www.icloud.com/iclouddrive/',

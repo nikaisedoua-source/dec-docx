@@ -341,10 +341,10 @@ class _StorageGateState extends State<StorageGate> {
                             const SizedBox(height: 8),
                             Text(
                               _t(
-                                'Sélectionnez le dossier déjà synchronisé par Google Drive, MEGA, OneDrive ou iCloud. Une simple connexion au site du service ne donne pas encore accès à ce dossier.',
-                                'Select the folder already synchronized by Google Drive, MEGA, OneDrive, or iCloud. Signing in to the service website alone does not grant access to this folder.',
-                                'Seleccione la carpeta ya sincronizada por Google Drive, MEGA, OneDrive o iCloud. Iniciar sesión en el sitio del servicio no da acceso a esta carpeta.',
-                                'Selecione a pasta já sincronizada pelo Google Drive, MEGA, OneDrive ou iCloud. Apenas entrar no site do serviço não dá acesso a essa pasta.',
+                                'Sélectionnez le dossier déjà synchronisé par Dropbox, Google Drive, MEGA, OneDrive ou iCloud. Une simple connexion au site du service ne donne pas encore accès à ce dossier.',
+                                'Select the folder already synchronized by Dropbox, Google Drive, MEGA, OneDrive, or iCloud. Signing in to the service website alone does not grant access to this folder.',
+                                'Seleccione la carpeta ya sincronizada por Dropbox, Google Drive, MEGA, OneDrive o iCloud. Iniciar sesión en el sitio del servicio no da acceso a esta carpeta.',
+                                'Selecione a pasta já sincronizada pelo Dropbox, Google Drive, MEGA, OneDrive ou iCloud. Apenas entrar no site do serviço não dá acesso a essa pasta.',
                               ),
                               textAlign: TextAlign.center,
                             ),
