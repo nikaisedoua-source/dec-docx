@@ -1941,6 +1941,16 @@ class _GeneratorPageState extends State<GeneratorPage>
     }
   }
 
+  Future<void> _openPdfStudio() async {
+    final opened = await launchUrl(
+      Uri.parse('https://pdfstudio-ten.vercel.app/'),
+      mode: kIsWeb
+          ? LaunchMode.platformDefault
+          : LaunchMode.externalApplication,
+    );
+    if (!opened) _setStatus('Impossible d’ouvrir PDF Studio.');
+  }
+
   Future<void> _openLibraryFolder() async {
     final path = _libraryPath;
     if (path == null || kIsWeb) return;
@@ -2759,6 +2769,7 @@ class _GeneratorPageState extends State<GeneratorPage>
                     onDownloadForWord: _downloadLatestForWord,
                     onOpenWordAddIn: _openWordAddIn,
                     onOpenBrowserExtension: _openBrowserExtension,
+                    onOpenPdfStudio: _openPdfStudio,
                     onOpenLibraryFolder: _openLibraryFolder,
                     onGenerate: _generate,
                     onRemoveSource: _removeSource,
@@ -4126,6 +4137,7 @@ class _SettingsPanel extends StatelessWidget {
     required this.onDownloadForWord,
     required this.onOpenWordAddIn,
     required this.onOpenBrowserExtension,
+    required this.onOpenPdfStudio,
     required this.onOpenLibraryFolder,
   });
 
@@ -4153,6 +4165,7 @@ class _SettingsPanel extends StatelessWidget {
   final VoidCallback onDownloadForWord;
   final VoidCallback onOpenWordAddIn;
   final VoidCallback onOpenBrowserExtension;
+  final VoidCallback onOpenPdfStudio;
   final VoidCallback onOpenLibraryFolder;
 
   @override
@@ -4459,6 +4472,17 @@ class _SettingsPanel extends StatelessWidget {
                       onPressed: onOpenBrowserExtension,
                       icon: const Icon(Icons.language_rounded, size: 18),
                       label: Text(strings.browserExtension),
+                    ),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: palette.text,
+                        side: BorderSide(
+                          color: palette.accent.withValues(alpha: .65),
+                        ),
+                      ),
+                      onPressed: onOpenPdfStudio,
+                      icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                      label: const Text('PDF Studio ↗'),
                     ),
                   ],
                 ),
