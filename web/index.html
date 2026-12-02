@@ -30,10 +30,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="DEC DOCX">
   <meta name="theme-color" content="#F1F3F6">
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?build=1.9.21">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?build=1.9.22">
 
   <!-- Favicon -->
-  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?build=1.9.21"/>
+  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?build=1.9.22"/>
 
   <title>DEC DOCX</title>
   <link rel="canonical" href="https://nikaisedoua-source.github.io/dec-docx/">
@@ -48,15 +48,15 @@
       history.replaceState(null, '', appUrl.pathname + appUrl.search + appUrl.hash);
     }
   </script>
-  <script src="draft_storage.js?build=1.9.21"></script>
-  <script src="cloud_storage.js?build=1.9.21"></script>
+  <script src="draft_storage.js?build=1.9.22"></script>
+  <script src="cloud_storage.js?build=1.9.22"></script>
   <script>
     window.decExtractPdfText = async (bytes) => {
-      const reader = await import(new URL('pdf_extract.mjs?build=1.9.21', document.baseURI).href);
+      const reader = await import(new URL('pdf_extract.mjs?build=1.9.22', document.baseURI).href);
       return reader.extractPdfText(bytes);
     };
   </script>
-  <script src="office_bridge.js?build=1.9.21"></script>
-  <script src="flutter_bootstrap.js?build=1.9.21" async></script>
+  <script src="office_bridge.js?build=1.9.22"></script>
+  <script src="flutter_bootstrap.js?build=1.9.22" async></script>
 </body>
 </html>

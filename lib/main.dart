@@ -136,7 +136,7 @@ class DesignPalette {
 }
 
 const _appName = 'DEC DOCX';
-const _appVersion = '1.9.21';
+const _appVersion = '1.9.22';
 const _updateManifestUrl = String.fromEnvironment(
   'DEC_DOCX_UPDATE_MANIFEST_URL',
   defaultValue: 'https://nikaisedoua-source.github.io/dec-docx/update.json',
@@ -490,10 +490,10 @@ class AppStrings {
     'Confira o nome e gere seu documento.',
   );
   String get inputHint => _text(
-    'Colle les paragraphes numérotés. Les numéros seuls seront rattachés au texte suivant ; un verset manquant reste une erreur.',
-    'Paste numbered paragraphs. Standalone numbers are attached to the next text; a missing verse remains an error.',
-    'Pega los párrafos numerados. Los números aislados se unen al texto siguiente; un versículo faltante sigue siendo un error.',
-    'Cole os parágrafos numerados. Números isolados são ligados ao texto seguinte; a ausência de um versículo continua sendo um erro.',
+    'Colle le texte déjà traduit dans la langue du document, y compris ses sous-titres. DEC DOCX ne traduit pas les sous-titres. Les numéros seuls seront rattachés au texte suivant ; un verset manquant reste une erreur.',
+    'Paste the text already translated into the document language, including its subtitles. DEC DOCX does not translate subtitles. Standalone numbers are attached to the next text; a missing verse remains an error.',
+    'Pega el texto ya traducido al idioma del documento, incluidos sus subtítulos. DEC DOCX no traduce los subtítulos. Los números aislados se unen al texto siguiente; un versículo faltante sigue siendo un error.',
+    'Cole o texto já traduzido para o idioma do documento, incluindo seus subtítulos. O DEC DOCX não traduz os subtítulos. Números isolados são ligados ao texto seguinte; a ausência de um versículo continua sendo um erro.',
   );
   String get chapterTitle => _text(
     'Titre du chapitre',
@@ -520,10 +520,10 @@ class AppStrings {
     'Subtítulo opcional',
   );
   String get subtitleHint => _text(
-    'Laisse vide si le chapitre n’a pas de sous-titre. Il sera ajouté en italique.',
-    'Leave empty if the chapter has no subtitle. It will be added in italics.',
-    'Déjalo vacío si el capítulo no tiene subtítulo. Se añadirá en cursiva.',
-    'Deixe vazio se o capítulo não tiver subtítulo. Ele será acrescentado em itálico.',
+    'Saisis manuellement le sous-titre dans la langue du document. L’application ne le traduit pas. Laisse vide s’il n’y en a pas ; sinon, il sera ajouté en italique.',
+    'Enter the subtitle manually in the document language. The app does not translate it. Leave empty if there is no subtitle; otherwise, it will be added in italics.',
+    'Escribe manualmente el subtítulo en el idioma del documento. La aplicación no lo traduce. Déjalo vacío si no hay subtítulo; de lo contrario, se añadirá en cursiva.',
+    'Digite manualmente o subtítulo no idioma do documento. O aplicativo não o traduz. Deixe vazio se não houver subtítulo; caso contrário, ele será acrescentado em itálico.',
   );
   String get similarChapters => _text(
     'Chapitres similaires finaux',
@@ -1941,6 +1941,16 @@ class _GeneratorPageState extends State<GeneratorPage>
     }
   }
 
+  Future<void> _openPdfStudio() async {
+    final opened = await launchUrl(
+      Uri.parse('https://pdfstudio-ten.vercel.app/'),
+      mode: kIsWeb
+          ? LaunchMode.platformDefault
+          : LaunchMode.externalApplication,
+    );
+    if (!opened) _setStatus('Impossible d’ouvrir PDF Studio.');
+  }
+
   Future<void> _openLibraryFolder() async {
     final path = _libraryPath;
     if (path == null || kIsWeb) return;
@@ -2759,6 +2769,7 @@ class _GeneratorPageState extends State<GeneratorPage>
                     onDownloadForWord: _downloadLatestForWord,
                     onOpenWordAddIn: _openWordAddIn,
                     onOpenBrowserExtension: _openBrowserExtension,
+                    onOpenPdfStudio: _openPdfStudio,
                     onOpenLibraryFolder: _openLibraryFolder,
                     onGenerate: _generate,
                     onRemoveSource: _removeSource,
@@ -4126,6 +4137,7 @@ class _SettingsPanel extends StatelessWidget {
     required this.onDownloadForWord,
     required this.onOpenWordAddIn,
     required this.onOpenBrowserExtension,
+    required this.onOpenPdfStudio,
     required this.onOpenLibraryFolder,
   });
 
@@ -4153,6 +4165,7 @@ class _SettingsPanel extends StatelessWidget {
   final VoidCallback onDownloadForWord;
   final VoidCallback onOpenWordAddIn;
   final VoidCallback onOpenBrowserExtension;
+  final VoidCallback onOpenPdfStudio;
   final VoidCallback onOpenLibraryFolder;
 
   @override
@@ -4459,6 +4472,17 @@ class _SettingsPanel extends StatelessWidget {
                       onPressed: onOpenBrowserExtension,
                       icon: const Icon(Icons.language_rounded, size: 18),
                       label: Text(strings.browserExtension),
+                    ),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: palette.text,
+                        side: BorderSide(
+                          color: palette.accent.withValues(alpha: .65),
+                        ),
+                      ),
+                      onPressed: onOpenPdfStudio,
+                      icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                      label: const Text('PDF Studio ↗'),
                     ),
                   ],
                 ),

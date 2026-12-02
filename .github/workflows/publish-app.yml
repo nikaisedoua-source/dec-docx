@@ -43,10 +43,12 @@ jobs:
           zip -qr DEC-DOCX-Browser-Extension.zip browser_extension
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.9.21-preview
-          name: DEC DOCX 1.9.21 — aperçu
+          tag_name: v1.9.22-preview
+          name: DEC DOCX 1.9.22 — aperçu
           prerelease: true
           body: |
+            Les sous-titres doivent être saisis dans la langue du document; l’application ne les traduit pas et conserve ceux présents dans le texte importé.
+            L’import de Kacou 88 en somali reconnaît maintenant le libellé final des chapitres similaires sans le compter comme un verset.
             Les versets générés n’ont plus d’espace ajouté entre eux.
             L’import des DOCX roumain et swahili conserve leur texte, relie une phrase de continuation uniquement au verset suivant attendu et accepte leur titre d’origine en majuscules.
             Le complément Word transfère la sélection vers DEC DOCX et insère le DOCX généré à sa place. Le retour direct dans Word est limité à 4 Mo.
@@ -143,7 +145,7 @@ jobs:
         run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath DEC-DOCX-Windows-preview.zip
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.9.21-preview
+          tag_name: v1.9.22-preview
           prerelease: true
           files: |
             DEC-DOCX-Android-preview.apk

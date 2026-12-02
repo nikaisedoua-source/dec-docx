@@ -217,7 +217,7 @@ void main() {
     await tester.pumpWidget(const DocxGeneratorApp(skipStorageSetup: true));
 
     expect(find.text('DEC DOCX'), findsWidgets);
-    expect(find.text('Version 1.9.21'), findsOneWidget);
+    expect(find.text('Version 1.9.22'), findsOneWidget);
     expect(find.text('Titre du chapitre'), findsOneWidget);
     expect(
       find.byTooltip(AppStrings(AppLanguage.fr).chapterTitleLowercaseHelp),
@@ -389,7 +389,7 @@ void main() {
 
     final extracted = DocxBuilder.extractTextFromDocx(bytes);
 
-    expect(extracted, contains('KACOU : TITRE DU DOCUMENT'));
+    expect(extracted, contains('KACOU : Titre du document'));
     expect(extracted, contains('1 Premier paragraphe'));
     expect(extracted, contains('2 Deuxieme paragraphe'));
   });
@@ -408,7 +408,7 @@ void main() {
 
     final extracted = DocxBuilder.extractTextFromDocx(bytes);
 
-    expect(extracted, contains('KACOU 1 : TITRE DU DOCUMENT'));
+    expect(extracted, contains('kacou 1 : titre du document'));
     expect(extracted, contains('Sous titre du document'));
     expect(extracted, contains('1 Premier paragraphe'));
   });
@@ -513,7 +513,7 @@ Troisieme paragraphe
 
     final extracted = DocxBuilder.extractTextFromDocx(bytes);
 
-    expect('KACOU 1 :'.allMatches(extracted).length, 1);
+    expect('kacou 1 :'.allMatches(extracted).length, 1);
     expect(extracted, contains('1 Premier paragraphe'));
     expect(extracted, contains('2 Deuxieme paragraphe'));
   });
@@ -830,6 +830,86 @@ KACOU 169 : 中文章节
     expect(
       validation.documents.first.paragraphs[1].text,
       'Deuxieme paragraphe',
+    );
+  });
+
+  test('does not split a Shona Bible verse citation into a paragraph', () {
+    final validation = DocxBuilder.validateChapter(
+      const ChapterInput(
+        title: 'KACOU 1 : Exemple',
+        subtitle: '',
+        similarChapters: '',
+        language: 'Shona',
+        sources: [
+          DocumentSource(
+            name: 'Kacou 1 Shona',
+            text:
+                '13 Mashoko anotaura Zvakadhudzirwa 16v13, 14. Ndi Mwari akamutsira.\n14 Ndima chaiyo yegumi nemana.',
+            isImportedDocx: true,
+          ),
+        ],
+      ),
+    );
+
+    expect(validation.errors, isEmpty);
+    expect(validation.documents.single.paragraphs, hasLength(2));
+    expect(validation.documents.single.paragraphs[0].number, 13);
+    expect(
+      validation.documents.single.paragraphs[0].text,
+      contains('16v13, 14'),
+    );
+    expect(validation.documents.single.paragraphs[1].number, 14);
+  });
+
+  test('accepts Shona similar chapters after the last numbered paragraph', () {
+    final validation = DocxBuilder.validateChapter(
+      const ChapterInput(
+        title: 'KACOU 1 : Exemple',
+        subtitle: '',
+        similarChapters: '',
+        language: 'Shona',
+        sources: [
+          DocumentSource(
+            name: 'Kacou 1 Shona',
+            text:
+                '1 Ndima yekutanga.\n2 Ndima yechipiri.\nMharidzo dzakaezana: Kc.36, Kc.64, Kc.130, Kc.131 na Kc.133',
+            isImportedDocx: true,
+          ),
+        ],
+      ),
+    );
+
+    expect(validation.errors, isEmpty);
+    expect(validation.documents.single.paragraphs, hasLength(2));
+    expect(
+      validation.documents.single.similarChapters,
+      'Mharidzo dzakaezana: Kc.36, Kc.64, Kc.130, Kc.131 na Kc.133',
+    );
+  });
+
+  test('accepts Somali similar chapters after the last numbered paragraph', () {
+    final validation = DocxBuilder.validateChapter(
+      const ChapterInput(
+        title: 'KACOU 88 : Injiil cusub',
+        subtitle: '',
+        similarChapters: '',
+        language: 'Somali',
+        sources: [
+          DocumentSource(
+            name: 'Kacou 88 Somali',
+            text:
+                '1 Tuduc koowaad.\n2 Tuduc labaad.\nCutubyada la midka ah : Kc.59, Kc.60, Kc.68, Kc.85 iyo Kc.117.',
+            isImportedDocx: true,
+          ),
+        ],
+      ),
+    );
+
+    expect(validation.errors, isEmpty);
+    expect(validation.documents.single.paragraphs, hasLength(2));
+    expect(
+      validation.documents.single.similarChapters,
+      'Cutubyada la midka ah : Kc.59, Kc.60, Kc.68, Kc.85 iyo Kc.117.',
     );
   });
 
@@ -1234,8 +1314,9 @@ Benzer bölüm: Kc. 118
     );
 
     expect(
-      RegExp(r'<w:p>\s*<w:pPr><w:spacing w:after="0"/></w:pPr>')
-          .allMatches(documentXml),
+      RegExp(
+        r'<w:p>\s*<w:pPr><w:spacing w:after="0"/></w:pPr>',
+      ).allMatches(documentXml),
       hasLength(2),
     );
   });
@@ -1258,7 +1339,7 @@ Jean Dupont
 
     final extracted = DocxBuilder.extractTextFromDocx(bytes);
 
-    expect(extracted, contains('KACOU : EXEMPLE'));
+    expect(extracted, contains('KACOU : Exemple'));
     expect(extracted, contains('1 Premier texte'));
     expect(extracted, contains('2 Deuxieme texte'));
     expect(extracted, isNot(contains('Jean Dupont')));

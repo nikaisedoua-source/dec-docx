@@ -126,8 +126,7 @@ class DocxBuilder {
       errors.add(
         'Titre du chapitre : ce champ est obligatoire. Mets un titre comme "KACOU 1 : C’est ici la voix de Matthieu 25 :6".',
       );
-    } else if (_isAllCapsTitle(title) &&
-        !_matchesImportedDocxTitle(input.sources, title)) {
+    } else if (_isAllCapsTitle(title)) {
       errors.add(
         'Titre du chapitre : ne l’écris pas entièrement en majuscules. Écris-le normalement, par exemple "KACOU 1 : C’est ici la voix de Matthieu 25 :6". Les débuts de phrase et les noms propres peuvent garder leur majuscule.',
       );
@@ -216,29 +215,6 @@ class DocxBuilder {
         descriptiveTitle != descriptiveTitle.toLowerCase();
   }
 
-  static bool _matchesImportedDocxTitle(
-    List<DocumentSource> sources,
-    String title,
-  ) {
-    final expected = _titleComparisonKey(title);
-    return sources.any((source) {
-      if (!source.isImportedDocx) return false;
-      for (final line in source.text.split('\n')) {
-        final candidate = line.trim();
-        if (candidate.isEmpty) continue;
-        if (!_isKacouTitle(candidate)) return false;
-        return _titleComparisonKey(candidate) == expected;
-      }
-      return false;
-    });
-  }
-
-  static String _titleComparisonKey(String value) => value
-      .replaceAll('\u00a0', ' ')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim()
-      .toLowerCase();
-
   static int? extractKacouChapterNumber(String value) {
     final patterns = [
       RegExp(
@@ -287,6 +263,11 @@ class DocxBuilder {
       if (result.document.title.trim().isNotEmpty ||
           result.document.paragraphs.isNotEmpty) {
         documents.add(result.document);
+        if (_isAllCapsTitle(result.document.title)) {
+          errors.add(
+            'Titre du chapitre : ne l’écris pas entièrement en majuscules. Écris-le normalement, par exemple "KACOU 1 : C’est ici la voix de Matthieu 25 :6". Les débuts de phrase et les noms propres peuvent garder leur majuscule.',
+          );
+        }
       }
       errors.addAll(result.errors);
     }
@@ -791,10 +772,16 @@ class DocxBuilder {
             caseSensitive: false,
             unicode: true,
           ).hasMatch(before);
-          return !followsBibleColon && !biblicalRange && !RegExp(
-            r'^\s*[^\p{L}\p{N}\r\n]{0,8}\s*\d{1,2}\.?\s+\p{L}+\s+\d{4}\b',
-            unicode: true,
-          ).hasMatch(candidate);
+          final biblicalVerseList = RegExp(
+            r'\d{1,3}\s*[vV:]\s*\d{1,3}(?:\s*[-–—]\s*\d{1,3})?\s*,\s*$',
+          ).hasMatch(before);
+          return !followsBibleColon &&
+              !biblicalRange &&
+              !biblicalVerseList &&
+              !RegExp(
+                r'^\s*[^\p{L}\p{N}\r\n]{0,8}\s*\d{1,2}\.?\s+\p{L}+\s+\d{4}\b',
+                unicode: true,
+              ).hasMatch(candidate);
         }).toList();
 
     if (matches.length <= 1 || matches.first.start != 0) {
@@ -872,7 +859,7 @@ class DocxBuilder {
       return true;
     }
     return RegExp(
-      r'^(?:chapitres?(?:\s+similaires)?|cap[ií]tulos?(?:\s+similares)?|similar\s+chapters|similar\s+chapter|ähnliche\s+kapitel|capitoli\s+simili|cap[ií]tulos?\s+semelhantes|ikapitulu\s+solikanana|chương\s+tương\s+tự|benzer\s+bölüm(?:ler)?)[\s\u00a0]*:',
+      r'^(?:chapitres?(?:\s+similaires)?|cap[ií]tulos?(?:\s+similares)?|similar\s+chapters|similar\s+chapter|ähnliche\s+kapitel|capitoli\s+simili|cap[ií]tulos?\s+semelhantes|ikapitulu\s+solikanana|mharidzo\s+dzakaezana|cutubyada\s+la\s+midka\s+ah|chương\s+tương\s+tự|benzer\s+bölüm(?:ler)?)[\s\u00a0]*:',
       caseSensitive: false,
       unicode: true,
     ).hasMatch(value.trim());
@@ -997,21 +984,21 @@ class DocxBuilder {
 
   static String _titleParagraph(String text) {
     return '''<w:p>
-      <w:pPr><w:spacing w:after="160"/></w:pPr>
-      <w:r><w:rPr><w:b/><w:bCs/><w:sz w:val="24"/></w:rPr><w:t>${_escape(_hanCharacters.hasMatch(text) ? text : text.toUpperCase())}</w:t></w:r>
+      <w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>
+      <w:r><w:rPr><w:b/><w:bCs/><w:sz w:val="24"/></w:rPr><w:t>${_escape(text)}</w:t></w:r>
     </w:p>''';
   }
 
   static String _subtitleParagraph(String text) {
     return '''<w:p>
-      <w:pPr><w:spacing w:after="160"/></w:pPr>
+      <w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>
       <w:r><w:rPr><w:i/><w:sz w:val="24"/></w:rPr><w:t>${_escape(text)}</w:t></w:r>
     </w:p>''';
   }
 
   static String _sectionTitleParagraph(String text) {
     return '''<w:p>
-      <w:pPr><w:spacing w:before="160" w:after="160"/></w:pPr>
+      <w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>
       <w:r><w:rPr><w:b/><w:bCs/><w:sz w:val="24"/></w:rPr><w:t>${_escape(text)}</w:t></w:r>
     </w:p>''';
   }
@@ -1041,14 +1028,14 @@ class DocxBuilder {
 
   static String _similarChaptersParagraph(String text) {
     return '''<w:p>
-      <w:pPr><w:jc w:val="center"/><w:spacing w:before="240" w:after="240"/></w:pPr>
+      <w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="0"/></w:pPr>
       <w:r><w:rPr><w:i/><w:color w:val="0000FF"/><w:sz w:val="24"/></w:rPr><w:t>${_escape(text)}</w:t></w:r>
     </w:p>''';
   }
 
   static String _concordanceParagraph(String text) {
     return '''<w:p>
-      <w:pPr><w:spacing w:after="120"/></w:pPr>
+      <w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>
       <w:r><w:rPr><w:i/><w:color w:val="008000"/><w:sz w:val="24"/></w:rPr><w:t>${_escape(text)}</w:t></w:r>
     </w:p>''';
   }

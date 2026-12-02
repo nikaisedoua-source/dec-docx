@@ -3,23 +3,249 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>DEC DOCX</title>
-    <link rel="stylesheet" href="taskpane.css" />
+    <title>DEC DOCX · Studio Word</title>
+    <link rel="stylesheet" href="taskpane.css?v=2.0.0" />
     <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
   </head>
   <body>
-    <main class="shell">
-      <header class="brand"><span class="mark">D</span><div><strong>DEC DOCX</strong><small>Contrôle Word</small></div></header>
-      <section class="card">
-        <span class="eyebrow">FLUX WORD DIRECT</span>
-        <h1>Traiter la sélection</h1>
-        <p class="muted">Sélectionne les versets dans Word. DEC DOCX les prépare dans une fenêtre, puis insère le DOCX formaté exactement à la place de la sélection.</p>
-        <div class="actions">
-          <button id="open-app" class="primary">Envoyer à DEC DOCX</button>
+    <main class="shell" id="app" data-state="idle">
+      <!-- Hero -->
+      <header class="hero">
+        <div class="hero-top">
+          <div class="brand">
+            <span class="mark" aria-hidden="true">
+              <svg viewBox="0 0 32 32"><path d="M9 6h8.5C24 6 27 10.5 27 16s-3 10-9.5 10H9z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M13 12h5m-5 4h7m-7 4h5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+            </span>
+            <div>
+              <strong>DEC DOCX</strong>
+              <small>Studio Word</small>
+            </div>
+          </div>
+          <span class="chip" id="host-chip" data-tone="wait"><i></i><span>Connexion…</span></span>
         </div>
-        <p id="status" class="status" role="status" aria-live="polite"></p>
+
+        <svg class="hero-art" viewBox="0 0 320 132" role="img" aria-label="Un livre ouvert dont les versets s’envolent vers un document Word mis en forme">
+          <defs>
+            <linearGradient id="g-ribbon" x1="0" x2="1">
+              <stop offset="0" stop-color="#ff7af5"/>
+              <stop offset=".55" stop-color="#c48bff"/>
+              <stop offset="1" stop-color="#7fd8ff"/>
+            </linearGradient>
+            <linearGradient id="g-page" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#ffffff"/>
+              <stop offset="1" stop-color="#efe6ff"/>
+            </linearGradient>
+            <radialGradient id="g-glow" cx=".5" cy=".5" r=".5">
+              <stop offset="0" stop-color="#ff9bf7" stop-opacity=".55"/>
+              <stop offset="1" stop-color="#ff9bf7" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <circle cx="62" cy="80" r="58" fill="url(#g-glow)"/>
+          <circle cx="262" cy="58" r="52" fill="url(#g-glow)" opacity=".7"/>
+          <!-- stars -->
+          <g fill="#fff" class="twinkle">
+            <circle cx="120" cy="18" r="1.4"/><circle cx="196" cy="12" r="1"/><circle cx="300" cy="112" r="1.3"/>
+            <circle cx="22" cy="24" r="1"/><circle cx="160" cy="118" r="1.1"/><circle cx="232" cy="122" r="0.9"/>
+          </g>
+          <path d="M150 30l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#ffe08a" class="twinkle slow"/>
+          <!-- open book -->
+          <g transform="translate(16 54)">
+            <path d="M48 66C34 58 16 57 2 60V8c14-3 32-2 46 6z" fill="#3b0d74" stroke="#d9b8ff" stroke-width="1.4"/>
+            <path d="M48 66c14-8 32-9 46-6V8C80 5 62 6 48 14z" fill="#4a1288" stroke="#d9b8ff" stroke-width="1.4"/>
+            <path d="M48 14v52" stroke="#d9b8ff" stroke-width="1.4"/>
+            <g stroke="#e9d5ff" stroke-width="2" stroke-linecap="round" opacity=".8">
+              <path d="M10 20h28M10 28h30M10 36h24M10 44h29"/>
+              <path d="M58 20h26M58 28h30M58 36h22M58 44h28"/>
+            </g>
+          </g>
+          <!-- ribbon of verses -->
+          <path class="ribbon" d="M66 60C100 20 150 96 186 58S238 30 236 46" fill="none" stroke="url(#g-ribbon)" stroke-width="3.2" stroke-linecap="round"/>
+          <g font-family="Georgia, 'Times New Roman', serif" font-size="11" font-weight="700" text-anchor="middle">
+            <g class="float f1"><circle cx="104" cy="46" r="9" fill="#ff7af5"/><text x="104" y="50" fill="#2b0157">1</text></g>
+            <g class="float f2"><circle cx="146" cy="68" r="9" fill="#d49bff"/><text x="146" y="72" fill="#2b0157">2</text></g>
+            <g class="float f3"><circle cx="188" cy="56" r="9" fill="#9fd9ff"/><text x="188" y="60" fill="#06294d">3</text></g>
+          </g>
+          <!-- formatted document -->
+          <g transform="translate(236 22)"><g class="doc">
+            <rect x="6" y="6" width="68" height="92" rx="8" fill="#1a0440" opacity=".35"/>
+            <rect width="68" height="92" rx="8" fill="url(#g-page)"/>
+            <rect x="10" y="12" width="34" height="6" rx="3" fill="#7a35e8"/>
+            <g fill="#8a087d"><circle cx="13" cy="30" r="3"/><circle cx="13" cy="46" r="3"/><circle cx="13" cy="62" r="3"/></g>
+            <g fill="#cdbbe6"><rect x="20" y="27" width="38" height="5" rx="2.5"/><rect x="20" y="43" width="32" height="5" rx="2.5"/><rect x="20" y="59" width="36" height="5" rx="2.5"/></g>
+            <g fill="#e6dcf3"><rect x="20" y="35" width="26" height="4" rx="2"/><rect x="20" y="51" width="30" height="4" rx="2"/><rect x="20" y="67" width="22" height="4" rx="2"/></g>
+            <rect x="10" y="78" width="48" height="4" rx="2" fill="#e6dcf3"/>
+            <circle cx="62" cy="6" r="11" fill="#22c58b" stroke="#fff" stroke-width="2.5"/>
+            <path d="M57 6l3.4 3.4L67 3" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </g></g>
+        </svg>
+
+        <h1>Tes versets, prêts pour Word</h1>
+        <p class="hero-lead">Sélectionne, laisse DEC DOCX contrôler et mettre en forme, retrouve le résultat à sa place.</p>
+      </header>
+
+      <!-- Journey rail -->
+      <ol class="rail" aria-label="Étapes">
+        <li data-step="select" data-state="active"><span class="dot">1</span><span class="lbl">Sélection</span></li>
+        <li data-step="format"><span class="dot">2</span><span class="lbl">Mise en forme</span></li>
+        <li data-step="insert"><span class="dot">3</span><span class="lbl">Insertion</span></li>
+      </ol>
+
+      <!-- Step 1: selection -->
+      <section class="card" id="card-selection" aria-labelledby="sel-title">
+        <div class="card-head">
+          <div>
+            <span class="eyebrow">Étape 1</span>
+            <h2 id="sel-title">Ta sélection</h2>
+          </div>
+          <button class="icon-btn" id="btn-refresh" type="button" title="Relire la sélection" aria-label="Relire la sélection">
+            <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+
+        <div class="empty" id="sel-empty">
+          <svg viewBox="0 0 220 110" class="empty-art" aria-hidden="true">
+            <rect x="46" y="8" width="128" height="96" rx="10" class="paper"/>
+            <rect x="62" y="24" width="54" height="7" rx="3.5" class="ink-strong"/>
+            <rect x="58" y="40" width="104" height="14" rx="4" class="hl sweep"/>
+            <g class="ink">
+              <rect x="62" y="44" width="92" height="6" rx="3"/>
+              <rect x="62" y="60" width="80" height="6" rx="3"/>
+              <rect x="62" y="74" width="88" height="6" rx="3"/>
+              <rect x="62" y="88" width="60" height="6" rx="3"/>
+            </g>
+            <path class="cursor" d="M166 56l14 34 5-13 13-5z" />
+          </svg>
+          <p class="empty-title">Sélectionne tes versets dans Word</p>
+          <p class="muted">Le panneau les lit automatiquement dès que tu sélectionnes du texte.</p>
+          <button class="ghost" id="btn-all" type="button">Utiliser tout le document</button>
+        </div>
+
+        <div class="filled" id="sel-filled" hidden>
+          <div class="stats">
+            <div class="stat"><b id="stat-verses">0</b><span>versets</span></div>
+            <div class="stat"><b id="stat-paras">0</b><span>paragraphes</span></div>
+            <div class="stat"><b id="stat-words">0</b><span>mots</span></div>
+          </div>
+          <ul class="preview" id="sel-preview"></ul>
+          <p class="note" id="sel-note" hidden></p>
+        </div>
       </section>
+
+      <!-- Step 2: insertion mode -->
+      <section class="card" id="card-mode" aria-labelledby="mode-title">
+        <div class="card-head">
+          <div>
+            <span class="eyebrow">Étape 2</span>
+            <h2 id="mode-title">Où placer le résultat ?</h2>
+          </div>
+        </div>
+        <div class="modes" role="radiogroup" aria-labelledby="mode-title">
+          <label class="mode">
+            <input type="radio" name="mode" value="replace" checked />
+            <span class="mode-body">
+              <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="7" y="4" width="26" height="32" rx="4" class="m-page"/><rect x="11" y="14" width="18" height="10" rx="2" class="m-accent"/><path d="M13 19h14" class="m-line-w"/><path d="M11 9h12M11 29h14" class="m-line"/></svg>
+              <b>Remplacer</b><small>la sélection</small>
+            </span>
+          </label>
+          <label class="mode">
+            <input type="radio" name="mode" value="after" />
+            <span class="mode-body">
+              <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="7" y="4" width="26" height="32" rx="4" class="m-page"/><path d="M11 9h18M11 14h14" class="m-line"/><rect x="11" y="20" width="18" height="11" rx="2" class="m-accent"/><path d="M20 23v5M17.5 25.5h5" class="m-line-w"/></svg>
+              <b>À la suite</b><small>après la sélection</small>
+            </span>
+          </label>
+          <label class="mode" id="mode-new-wrap">
+            <input type="radio" name="mode" value="new" />
+            <span class="mode-body">
+              <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="8" width="22" height="28" rx="4" class="m-page"/><rect x="14" y="4" width="22" height="28" rx="4" class="m-accent"/><path d="M25 12v12M19 18h12" class="m-line-w"/></svg>
+              <b>Nouveau</b><small>document</small>
+            </span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Step 3: action -->
+      <section class="action" id="action">
+        <button class="cta" id="btn-start" type="button">
+          <span>Mettre en forme avec DEC DOCX</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <p class="hint" id="start-hint">DEC DOCX s’ouvre dans une fenêtre pour contrôler les versets avant l’insertion.</p>
+      </section>
+
+      <!-- Working -->
+      <section class="card stage" id="stage-work" hidden aria-live="polite">
+        <svg viewBox="0 0 200 120" class="stage-art" aria-hidden="true">
+          <circle cx="100" cy="60" r="44" class="orbit"/>
+          <circle cx="100" cy="60" r="30" class="orbit faint"/>
+          <g class="spin"><circle cx="144" cy="60" r="5" fill="#ff7af5"/></g>
+          <g class="spin rev"><circle cx="70" cy="60" r="4" fill="#9fd9ff"/></g>
+          <g transform="translate(78 34)">
+            <rect width="44" height="54" rx="7" class="paper"/>
+            <rect x="8" y="9" width="22" height="5" rx="2.5" fill="#7a35e8"/>
+            <g class="ink typing"><rect x="8" y="21" width="28" height="4" rx="2"/><rect x="8" y="30" width="22" height="4" rx="2"/><rect x="8" y="39" width="26" height="4" rx="2"/></g>
+          </g>
+        </svg>
+        <h2 id="work-title">DEC DOCX prépare ton document</h2>
+        <ol class="checklist" id="work-steps">
+          <li data-task="read">Sélection lue</li>
+          <li data-task="open">Fenêtre DEC DOCX ouverte</li>
+          <li data-task="generate">Contrôle et génération du DOCX</li>
+          <li data-task="receive">Réception du document <span class="pct" id="recv-pct"></span></li>
+          <li data-task="insert">Insertion dans Word</li>
+        </ol>
+        <div class="bar"><span id="work-bar"></span></div>
+        <button class="ghost" id="btn-cancel" type="button">Annuler</button>
+      </section>
+
+      <!-- Done -->
+      <section class="card stage" id="stage-done" hidden aria-live="polite">
+        <svg viewBox="0 0 200 120" class="stage-art" aria-hidden="true">
+          <g class="confetti">
+            <rect x="40" y="20" width="6" height="6" rx="1" fill="#ff7af5" transform="rotate(20 43 23)"/>
+            <rect x="152" y="18" width="5" height="5" rx="1" fill="#9fd9ff" transform="rotate(-15 154 20)"/>
+            <circle cx="160" cy="80" r="3" fill="#ffd36b"/><circle cx="36" cy="86" r="3" fill="#c48bff"/>
+            <rect x="58" y="96" width="5" height="5" rx="1" fill="#22c58b"/><rect x="134" y="98" width="6" height="6" rx="1" fill="#ff9e7a"/>
+          </g>
+          <g transform="translate(74 22)">
+            <rect width="52" height="68" rx="8" class="paper"/>
+            <rect x="9" y="11" width="26" height="6" rx="3" fill="#7a35e8"/>
+            <g class="ink"><rect x="9" y="25" width="34" height="5" rx="2.5"/><rect x="9" y="35" width="28" height="5" rx="2.5"/><rect x="9" y="45" width="32" height="5" rx="2.5"/></g>
+          </g>
+          <circle cx="126" cy="88" r="17" fill="#22c58b" class="pop"/>
+          <path d="M118 88l6 6 11-12" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" class="pop"/>
+        </svg>
+        <h2>C’est dans ton document</h2>
+        <p class="muted" id="done-text">Le texte mis en forme a remplacé ta sélection.</p>
+        <p class="tip">Pour revenir en arrière : <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Z</kbd> dans Word.</p>
+        <button class="ghost" id="btn-again" type="button">Traiter une autre sélection</button>
+      </section>
+
+      <!-- Error -->
+      <section class="card stage" id="stage-error" hidden aria-live="assertive">
+        <svg viewBox="0 0 200 110" class="stage-art" aria-hidden="true">
+          <g transform="translate(70 16)">
+            <rect width="52" height="68" rx="8" class="paper"/>
+            <g class="ink"><rect x="9" y="12" width="26" height="5" rx="2.5"/><rect x="9" y="24" width="34" height="5" rx="2.5"/><rect x="9" y="36" width="24" height="5" rx="2.5"/></g>
+          </g>
+          <circle cx="124" cy="78" r="17" fill="#ffb547"/>
+          <path d="M124 70v9" stroke="#4a2600" stroke-width="3.4" stroke-linecap="round"/>
+          <circle cx="124" cy="86" r="2.2" fill="#4a2600"/>
+        </svg>
+        <h2 id="error-title">Ton document n’a pas été modifié</h2>
+        <p class="muted" id="error-text"></p>
+        <div class="stack" id="error-actions">
+          <button class="primary-soft" id="btn-fallback-here" type="button" hidden>Insérer à l’emplacement actuel du curseur</button>
+          <button class="primary-soft" id="btn-fallback-new" type="button" hidden>Ouvrir dans un nouveau document</button>
+          <button class="ghost" id="btn-retry" type="button">Recommencer</button>
+        </div>
+      </section>
+
+      <footer class="foot">
+        <a href="https://nikaisedoua-source.github.io/dec-docx/word.html" target="_blank" rel="noopener">Aide et installation</a>
+        <span id="version">v2.0.0</span>
+      </footer>
     </main>
-    <script src="taskpane.js"></script>
+    <script src="taskpane.js?v=2.0.0"></script>
   </body>
 </html>

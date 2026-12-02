@@ -2,8 +2,12 @@ import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
+// `decOfficeBridgeActive` is a JavaScript function defined in
+// web/office_bridge.js. It must be called: reading it as a getter returns the
+// function object, which dart2js treats as truthy, so the Word bridge looked
+// active on every Web page.
 @JS('decOfficeBridgeActive')
-external JSBoolean get _bridgeActive;
+external JSBoolean _bridgeActive();
 
 @JS('decOfficeReceiveSelection')
 external JSPromise<JSString> _receiveSelection();
@@ -12,7 +16,13 @@ external JSPromise<JSString> _receiveSelection();
 external JSPromise<JSString> _sendDocx(JSString base64, JSString fileName);
 
 class OfficeBridge {
-  bool get active => _bridgeActive.toDart;
+  bool get active {
+    try {
+      return _bridgeActive().toDart == true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   Future<String> receiveSelection() async =>
       (await _receiveSelection().toDart).toDart;
