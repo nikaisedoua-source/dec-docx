@@ -132,21 +132,45 @@
 
   if (!bridgeMode) return;
 
+  // Office.js remplace history.pushState/replaceState par null. Flutter s'en
+  // sert pour la navigation : sans eux, la page plante (écran gris) au premier
+  // lancement dans la fenêtre Word. On les garde et on les remet.
+  const history = window.history;
+  const keepHistory = history
+    ? { pushState: history.pushState, replaceState: history.replaceState }
+    : null;
+  const restoreHistory = () => {
+    if (!keepHistory) return;
+    for (const name of ["pushState", "replaceState"]) {
+      if (typeof history[name] !== "function" && typeof keepHistory[name] === "function") {
+        history[name] = keepHistory[name];
+      }
+    }
+  };
+
   const officeScript = document.createElement("script");
   officeScript.src = "https://appsforoffice.microsoft.com/lib/1/hosted/office.js";
-  officeScript.onload = () => Office.onReady(() => {
-    Office.context.ui.addHandlerAsync(
-      Office.EventType.DialogParentMessageReceived,
-      handleParentMessage,
-      (result) => {
-        if (result.status === Office.AsyncResultStatus.Succeeded) {
-          post({ type: "ready", protocol: PROTOCOL });
-        } else {
-          resolveSelectionPromise("");
-        }
-      },
-    );
-  });
+  officeScript.onload = () => {
+    restoreHistory();
+    Office.onReady(() => {
+      restoreHistory();
+      if (!Office.context || !Office.context.ui) {
+        resolveSelectionPromise(""); // page ouverte hors de Word
+        return;
+      }
+      Office.context.ui.addHandlerAsync(
+        Office.EventType.DialogParentMessageReceived,
+        handleParentMessage,
+        (result) => {
+          if (result.status === Office.AsyncResultStatus.Succeeded) {
+            post({ type: "ready", protocol: PROTOCOL });
+          } else {
+            resolveSelectionPromise("");
+          }
+        },
+      );
+    });
+  };
   officeScript.onerror = () => resolveSelectionPromise("");
   document.head.appendChild(officeScript);
 })();

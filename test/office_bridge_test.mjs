@@ -88,3 +88,27 @@ test('protocol 1: an older task pane still receives a single DOCX message', asyn
   fromParent({type: 'error', message: 'refused'});
   assert.equal(await transfer, 'error: refused');
 });
+
+test('Office.js nulls history.pushState/replaceState: the bridge puts them back', () => {
+  const pushState = () => 'push';
+  const replaceState = () => 'replace';
+  const history = {pushState, replaceState};
+  let injected;
+  const window = vm.createContext({
+    location: {search: '?officeBridge=1'},
+    history,
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    document: {createElement: () => ({}), head: {appendChild: (element) => { injected = element; }}},
+    URLSearchParams,
+  });
+  window.window = window;
+  vm.runInContext(script, window);
+  // Ce que fait office.js en se chargeant.
+  history.pushState = null;
+  history.replaceState = null;
+  window.Office = {onReady: () => {}};
+  injected.onload();
+  assert.equal(history.pushState, pushState);
+  assert.equal(history.replaceState, replaceState);
+});
