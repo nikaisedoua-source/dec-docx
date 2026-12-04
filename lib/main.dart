@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart' show Deflate;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -1942,8 +1943,8 @@ class _GeneratorPageState extends State<GeneratorPage>
     }
   }
 
-  void _openBrochure() {
-    final palette = _palette;
+  /// Texte de la prédication (titre en tête), comme pour la brochure.
+  String _sermonTextWithTitle() {
     final title = _chapterTitleController.text.trim();
     final text = [
       if (_manualTextController.text.trim().isNotEmpty)
@@ -1953,6 +1954,34 @@ class _GeneratorPageState extends State<GeneratorPage>
     final startsWithTitle =
         title.isEmpty ||
         text.toLowerCase().startsWith(title.toLowerCase().split(':').first);
+    return text.isEmpty || startsWithTitle ? text : '$title\n$text';
+  }
+
+  /// Mini-Studio (téléprompteur d'enregistrement) avec le texte en cours :
+  /// le texte voyage compressé dans le fragment (#), jamais envoyé au serveur.
+  Future<void> _openStudio() async {
+    const studio = 'https://pdfstudio-ten.vercel.app/studio/';
+    final text = _sermonTextWithTitle();
+    var url = studio;
+    if (text.trim().isNotEmpty) {
+      final packed = base64Url
+          .encode(Deflate(utf8.encode(text)).getBytes())
+          .replaceAll('=', '');
+      url = '$studio#from=DEC%20DOCX&text=$packed';
+    }
+    final opened = await launchUrl(
+      Uri.parse(url),
+      mode: kIsWeb
+          ? LaunchMode.platformDefault
+          : LaunchMode.externalApplication,
+      webOnlyWindowName: kIsWeb ? 'ministudio' : null,
+    );
+    if (!opened) _setStatus('Impossible d’ouvrir Mini-Studio.');
+  }
+
+  void _openBrochure() {
+    final palette = _palette;
+    final text = _sermonTextWithTitle();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => BrochurePage(
@@ -1965,9 +1994,7 @@ class _GeneratorPageState extends State<GeneratorPage>
             accentText: palette.accentText,
             border: palette.border,
           ),
-          initialSermonText: text.isEmpty || startsWithTitle
-              ? text
-              : '$title\n$text',
+          initialSermonText: text,
         ),
       ),
     );
@@ -2803,6 +2830,7 @@ class _GeneratorPageState extends State<GeneratorPage>
                     onOpenBrowserExtension: _openBrowserExtension,
                     onOpenPdfStudio: _openPdfStudio,
                     onOpenBrochure: _openBrochure,
+                    onOpenStudio: _openStudio,
                     onOpenLibraryFolder: _openLibraryFolder,
                     onGenerate: _generate,
                     onRemoveSource: _removeSource,
@@ -4172,6 +4200,7 @@ class _SettingsPanel extends StatelessWidget {
     required this.onOpenBrowserExtension,
     required this.onOpenPdfStudio,
     required this.onOpenBrochure,
+    required this.onOpenStudio,
     required this.onOpenLibraryFolder,
   });
 
@@ -4201,6 +4230,7 @@ class _SettingsPanel extends StatelessWidget {
   final VoidCallback onOpenBrowserExtension;
   final VoidCallback onOpenPdfStudio;
   final VoidCallback onOpenBrochure;
+  final VoidCallback onOpenStudio;
   final VoidCallback onOpenLibraryFolder;
 
   @override
@@ -4529,6 +4559,17 @@ class _SettingsPanel extends StatelessWidget {
                       onPressed: onOpenBrochure,
                       icon: const Icon(Icons.auto_stories_outlined, size: 18),
                       label: const Text('Brochure d’impression'),
+                    ),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: palette.text,
+                        side: BorderSide(
+                          color: palette.accent.withValues(alpha: .65),
+                        ),
+                      ),
+                      onPressed: onOpenStudio,
+                      icon: const Icon(Icons.mic_none_rounded, size: 18),
+                      label: const Text('Enregistrer l’audio ↗'),
                     ),
                   ],
                 ),
