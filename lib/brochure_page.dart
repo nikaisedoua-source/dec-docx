@@ -7,6 +7,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'brochure_builder.dart';
 import 'brochure_prefs_io.dart'
@@ -61,9 +63,34 @@ BrochureResult buildBrochure((BrochureInput, BrochureFonts) job) {
     fonts,
     textSize: input.textSize,
   );
+  final warnings = [...parsed.warnings];
+  final missing = BrochureBuilder.missingCharacters(content, fonts);
+  if (missing.isNotEmpty) {
+    final many = missing.length > 1;
+    final shown = missing
+        .take(12)
+        .map(
+          (c) =>
+              '« $c » (U+${c.runes.first.toRadixString(16).toUpperCase().padLeft(4, '0')})',
+        )
+        .join(', ');
+    warnings.add(
+      'Caractère${many ? 's' : ''} absent${many ? 's' : ''} de la police, '
+      '${many ? 'imprimés' : 'imprimé'} comme un carré vide : $shown. '
+      'Remplace${many ? '-les' : '-le'} dans le texte.',
+    );
+  }
+  final listSize = layout.summary.listSize;
+  if (listSize > 0 && listSize < 10) {
+    final sheets = layout.summary.sheets;
+    warnings.add(
+      'Liste des titres réduite à ${'$listSize'.replaceAll('.', ',').replaceAll(RegExp(r',0$'), '')} pt '
+      'pour garder $sheets feuille${sheets > 1 ? 's' : ''}.',
+    );
+  }
   return BrochureResult(
     errors: const [],
-    warnings: parsed.warnings,
+    warnings: warnings,
     summary: layout.summary,
     files: BrochureBuilder.export(layout, fonts),
     baseFileName: content.baseFileName,
@@ -80,6 +107,13 @@ class BrochurePage extends StatefulWidget {
   final BrochureColors colors;
   final String initialSermonText;
 
+  /// Mémorisation des contacts et listes (remplaçable dans les tests).
+  @visibleForTesting
+  static Future<Map<String, String>> Function() loadPrefs = loadBrochurePrefs;
+  @visibleForTesting
+  static Future<void> Function(Map<String, String>) savePrefs =
+      saveBrochurePrefs;
+
   @override
   State<BrochurePage> createState() => _BrochurePageState();
 }
@@ -87,6 +121,14 @@ class BrochurePage extends StatefulWidget {
 class _BrochurePageState extends State<BrochurePage> {
   static const _contactsKey = 'contacts';
   static const _chaptersKey = 'chapitres';
+  static const _languageKey = 'langue';
+  static const _shownKey = 'langue_affichee';
+  static const _textSizeKey = 'taille';
+
+  /// Contacts et liste sont mémorisés par langue (les clés sans suffixe
+  /// restent celles du français, comme avant).
+  static String _keyOf(String key, String code) =>
+      code == 'fr' ? key : '$key.$code';
 
   late final _sermonController = TextEditingController(
     text: widget.initialSermonText,
@@ -99,22 +141,37 @@ class _BrochurePageState extends State<BrochurePage> {
   var _busy = false;
   BrochureResult? _result;
   String? _status;
+  String? _savedPath;
   BrochureFonts? _fonts;
+
+  /// Langue choisie (`auto` : reconnue dans le texte).
+  var _language = 'auto';
+
+  /// Langue dont les contacts et la liste sont affichés.
+  var _shown = 'fr';
+  String? _detected;
+  final _prefs = <String, String>{};
+  var _swapping = false;
 
   @override
   void initState() {
     super.initState();
-    loadBrochurePrefs().then((prefs) {
+    BrochurePage.loadPrefs().then((prefs) {
       if (!mounted) return;
-      final contacts = prefs[_contactsKey];
-      final chapters = prefs[_chaptersKey];
-      if (contacts != null && contacts.trim().isNotEmpty) {
-        _contactsController.text = contacts;
-      }
-      if (chapters != null && _chaptersController.text.isEmpty) {
-        _chaptersController.text = chapters;
-      }
+      _prefs.addAll(prefs);
+      final shown = prefs[_shownKey];
+      final language = prefs[_languageKey];
+      setState(() {
+        if (BrochureLanguage.all.containsKey(language)) _language = language!;
+        if (prefs[_textSizeKey] == BrochureTextSize.automatic.name) {
+          _textSize = BrochureTextSize.automatic;
+        }
+      });
+      _showFields(BrochureLanguage.all.containsKey(shown) ? shown! : 'fr');
+      _syncLanguage();
     });
+    final initial = _sermonController.text;
+    if (initial.trim().isNotEmpty) _detected = BrochureLanguage.detect(initial);
     for (final controller in [
       _sermonController,
       _contactsController,
@@ -122,6 +179,57 @@ class _BrochurePageState extends State<BrochurePage> {
     ]) {
       controller.addListener(_invalidate);
     }
+    _sermonController.addListener(_syncLanguage);
+  }
+
+  /// Affiche les contacts et la liste mémorisés pour [code].
+  void _showFields(String code) {
+    _swapping = true;
+    final contacts = _prefs[_keyOf(_contactsKey, code)];
+    _contactsController.text = contacts != null && contacts.trim().isNotEmpty
+        ? contacts
+        : BrochureLanguage.all[code]?.contacts ?? '';
+    _chaptersController.text = _prefs[_keyOf(_chaptersKey, code)] ?? '';
+    _shown = code;
+    _swapping = false;
+  }
+
+  void _rememberFields() {
+    _prefs[_keyOf(_contactsKey, _shown)] = _contactsController.text;
+    _prefs[_keyOf(_chaptersKey, _shown)] = _chaptersController.text;
+    _prefs[_shownKey] = _shown;
+    _prefs[_languageKey] = _language;
+    _prefs[_textSizeKey] = _textSize.name;
+  }
+
+  /// Langue choisie ou reconnue ; null si le texte n'est pas reconnu.
+  String? get _effectiveLanguage => _language != 'auto' ? _language : _detected;
+
+  /// Reconnaît la langue du texte et, si elle change, affiche les contacts et
+  /// la liste de cette langue (ceux de l'autre langue restent mémorisés).
+  void _syncLanguage() {
+    if (_swapping) return;
+    final text = _sermonController.text;
+    final detected = text.trim().isEmpty ? null : BrochureLanguage.detect(text);
+    if (detected != _detected) setState(() => _detected = detected);
+    final code = _effectiveLanguage;
+    if (code == null ||
+        code == BrochureLanguage.other ||
+        code == _shown ||
+        !BrochureLanguage.all.containsKey(code)) {
+      return;
+    }
+    _rememberFields();
+    _showFields(code);
+    setState(() {});
+    unawaited(BrochurePage.savePrefs({..._prefs, _shownKey: code}));
+  }
+
+  String get _languageHint {
+    if (_language != 'auto' || _detected == null) return '';
+    return _detected == BrochureLanguage.other
+        ? ' · non reconnue'
+        : ' · ${BrochureLanguage.labelOf(_detected!)}';
   }
 
   @override
@@ -137,6 +245,7 @@ class _BrochurePageState extends State<BrochurePage> {
       setState(() {
         _result = null;
         _status = null;
+        _savedPath = null;
       });
     }
   }
@@ -162,20 +271,18 @@ class _BrochurePageState extends State<BrochurePage> {
       _busy = true;
       _result = null;
       _status = null;
+      _savedPath = null;
     });
     try {
-      unawaited(
-        saveBrochurePrefs({
-          _contactsKey: _contactsController.text,
-          _chaptersKey: _chaptersController.text,
-        }),
-      );
+      _rememberFields();
+      unawaited(BrochurePage.savePrefs(Map.of(_prefs)));
       final fonts = await _loadFonts();
       final input = BrochureInput(
         sermonText: _sermonController.text,
         contactsText: _contactsController.text,
         chaptersText: _chaptersController.text,
         textSize: _textSize,
+        language: _language,
       );
       final result = await compute(buildBrochure, (input, fonts));
       if (mounted) setState(() => _result = result);
@@ -201,19 +308,52 @@ class _BrochurePageState extends State<BrochurePage> {
         await File(path).writeAsBytes(bytes, flush: true);
       }
       if (mounted) {
-        setState(
-          () => _status = kIsWeb
+        setState(() {
+          _savedPath = kIsWeb ? null : path;
+          _status = kIsWeb
               ? '$fileName téléchargé.'
               : path == null
               ? null
-              : 'Enregistré : $path',
-        );
+              : 'Enregistré : $path';
+        });
       }
     } catch (error) {
       if (mounted) {
         setState(() => _status = 'Enregistrement impossible : $error');
       }
     }
+  }
+
+  static bool get _desktop =>
+      !kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
+
+  /// Ouvre le fichier enregistré avec l'application choisie par le système
+  /// (Aperçu, Acrobat, Word…).
+  Future<void> _openSaved({bool folder = false}) async {
+    final path = _savedPath;
+    if (path == null) return;
+    final opened = await launchUrl(
+      Uri.file(folder ? File(path).parent.path : path),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened && mounted) {
+      setState(() => _status = 'Ouverture impossible : $path');
+    }
+  }
+
+  /// Mobile : « Ouvrir avec… » propose les applications installées.
+  Future<void> _shareSaved(BuildContext buttonContext) async {
+    final path = _savedPath;
+    if (path == null) return;
+    final box = buttonContext.findRenderObject() as RenderBox?;
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(path)],
+        sharePositionOrigin: box == null
+            ? null
+            : box.localToGlobal(Offset.zero) & box.size,
+      ),
+    );
   }
 
   String _size(double value) => value == value.roundToDouble()
@@ -260,7 +400,9 @@ class _BrochurePageState extends State<BrochurePage> {
                   label: '2. Numéros et contacts (fin de brochure)',
                   minLines: 4,
                   maxLines: 10,
-                  helper: 'Mémorisé pour les prochaines brochures.',
+                  helper:
+                      'Mémorisé pour les prochaines brochures, '
+                      'une version par langue.',
                 ),
                 const SizedBox(height: 12),
                 _field(
@@ -281,6 +423,29 @@ class _BrochurePageState extends State<BrochurePage> {
                   runSpacing: 12,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
+                    DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        value: _language,
+                        borderRadius: BorderRadius.circular(12),
+                        items: [
+                          DropdownMenuItem(
+                            value: 'auto',
+                            child: Text('Langue automatique$_languageHint'),
+                          ),
+                          for (final language in BrochureLanguage.all.values)
+                            DropdownMenuItem(
+                              value: language.code,
+                              child: Text(language.label),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value == null) return;
+                          setState(() => _language = value);
+                          _invalidate();
+                          _syncLanguage();
+                        },
+                      ),
+                    ),
                     SegmentedButton<BrochureTextSize>(
                       segments: const [
                         ButtonSegment(
@@ -320,6 +485,37 @@ class _BrochurePageState extends State<BrochurePage> {
                 if (_status != null) ...[
                   const SizedBox(height: 12),
                   Text(_status!, style: TextStyle(color: colors.mutedText)),
+                ],
+                if (_savedPath != null) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (_desktop) ...[
+                        TextButton.icon(
+                          onPressed: _openSaved,
+                          icon: const Icon(Icons.open_in_new, size: 18),
+                          label: const Text('Ouvrir'),
+                        ),
+                        TextButton.icon(
+                          onPressed: () => _openSaved(folder: true),
+                          icon: const Icon(
+                            Icons.folder_open_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Afficher dans le dossier'),
+                        ),
+                      ] else
+                        Builder(
+                          builder: (buttonContext) => TextButton.icon(
+                            onPressed: () => _shareSaved(buttonContext),
+                            icon: const Icon(Icons.ios_share, size: 18),
+                            label: const Text('Ouvrir avec…'),
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ],
             ),

@@ -75,12 +75,132 @@ class BrochureInput {
     required this.contactsText,
     required this.chaptersText,
     this.textSize = BrochureTextSize.fixed12,
+    this.language = 'auto',
   });
 
   final String sermonText;
   final String contactsText;
   final String chaptersText;
   final BrochureTextSize textSize;
+
+  /// `auto` (reconnue dans le texte) ou un code de [BrochureLanguage.all].
+  final String language;
+}
+
+/// Langue d'une brochure : titre de la liste, note, contacts par défaut et
+/// langue déclarée à Word. Les autres langues gardent les textes français.
+class BrochureLanguage {
+  const BrochureLanguage({
+    required this.code,
+    required this.label,
+    required this.word,
+    required this.heading,
+    required this.subheading,
+    required this.note,
+    this.contacts = '',
+  });
+
+  final String code;
+  final String label;
+  final String word;
+  final String heading;
+  final String subheading;
+  final String note;
+  final String contacts;
+
+  /// Langue non reconnue (chichewa, lingala…) : typographie neutre.
+  static const other = 'other';
+
+  static const spanishContacts =
+      'Para obtener otros folletos gratuitamente, llamen a los contactos abajo indicados\n'
+      'o descarguen la aplicación para teléfono móvil.\n'
+      'Den este folleto a un pariente, un amigo o toda otra persona.\n'
+      '\n'
+      'México: (+52 1 (844)326 89 15)    Bolivia: (+59167184107)\n'
+      'Venezuela: (+584248028951)\n'
+      '\n'
+      'Ediciones Mateo25v6: mat25v6.msg@gmail.com';
+
+  static const all = <String, BrochureLanguage>{
+    'fr': BrochureLanguage(
+      code: 'fr',
+      label: 'Français',
+      word: 'fr-FR',
+      heading: BrochureBuilder.defaultListHeading,
+      subheading: BrochureBuilder.defaultListSubheading,
+      note: BrochureBuilder.defaultNote,
+      contacts: BrochureBuilder.defaultContacts,
+    ),
+    'es': BrochureLanguage(
+      code: 'es',
+      label: 'Español',
+      word: 'es-ES',
+      heading: 'LISTA DE LOS CAPÍTULOS',
+      subheading: '(Disponible en formato escrito y audio)',
+      note:
+          'NB: Todos estos folletos son disponibles en formato escrito y audio en aplicación para teléfono móvil.',
+      contacts: spanishContacts,
+    ),
+    'en': BrochureLanguage(
+      code: 'en',
+      label: 'English',
+      word: 'en-GB',
+      heading: 'LIST OF CHAPTERS',
+      subheading: '(Available in written and audio format)',
+      note:
+          'NB: All these booklets are available in written and audio format and as a mobile phone application.',
+    ),
+    'pt': BrochureLanguage(
+      code: 'pt',
+      label: 'Português',
+      word: 'pt-PT',
+      heading: 'LISTA DOS CAPÍTULOS',
+      subheading: '(Disponíveis em formato escrito e áudio)',
+      note:
+          'NB: Todas estas brochuras estão disponíveis em formato escrito e áudio e em aplicação para telemóvel.',
+    ),
+  };
+
+  static String labelOf(String code) => all[code]?.label ?? 'autre langue';
+
+  static const _words = <String, String>{
+    'fr':
+        'les des est dans vous nous une pas qui sur aux du ce il je ne cette mais avec',
+    'es':
+        'los las del el y por con su se lo una pero como al está muy hay sus para este esta otros otra toda todos ese son',
+    'en': 'the and of to is that you was for with this are be it his have from',
+    'pt': 'os das dos não uma com ao na do da é um você ele foi mas pelo',
+  };
+  static final _sets = {
+    for (final entry in _words.entries)
+      entry.key: entry.value.split(' ').toSet(),
+  };
+
+  /// Langue probable : fr, es, en, pt, ou [other] (autre langue, texte court).
+  static String detect(String text) {
+    final words = RegExp(
+      r'\p{L}+',
+      unicode: true,
+    ).allMatches(text.toLowerCase()).take(4000).map((m) => m[0]!).toList();
+    final scores = {for (final code in _sets.keys) code: 0};
+    for (final word in words) {
+      for (final entry in _sets.entries) {
+        if (entry.value.contains(word)) {
+          scores[entry.key] = scores[entry.key]! + 1;
+        }
+      }
+    }
+    final ranked = scores.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final best = ranked[0];
+    final second = ranked[1];
+    if (best.value < 4 || best.value < second.value * 2) return other;
+    // Au moins quatre mots outils différents : un seul mot très fréquent
+    // (« na » en chichewa) ne suffit pas à reconnaître une langue.
+    final distinct = words.where(_sets[best.key]!.contains).toSet();
+    if (distinct.length < 4) return other;
+    return best.key;
+  }
 }
 
 class BrochureChapter {
@@ -101,6 +221,7 @@ class BrochureContent {
     required this.listHeading,
     required this.listSubheading,
     required this.note,
+    this.language = 'fr',
   });
 
   final String title;
@@ -111,6 +232,12 @@ class BrochureContent {
   final String listHeading;
   final String listSubheading;
   final String note;
+
+  /// Code de [BrochureLanguage.all], ou [BrochureLanguage.other].
+  final String language;
+
+  /// Espaces insécables et « Kacou N : » seulement pour le français.
+  bool get french => language == 'fr';
 
   String get shortReference => chapterNumber == null ? '' : 'Kc.$chapterNumber';
 
@@ -123,7 +250,14 @@ class BrochureContent {
   }
 }
 
-enum BrochureBlockKind { numbered, heading, note }
+enum BrochureBlockKind {
+  numbered,
+  heading,
+  note,
+
+  /// Suite d'un paragraphe (réplique, citation) imprimée sans numéro.
+  plain,
+}
 
 class BrochureBlock {
   const BrochureBlock(this.kind, this.text, {this.number});
@@ -255,8 +389,9 @@ class BrochureBuilder {
       );
     }
 
+    final prepared = _prepare(sermonText);
     final validation = DocxBuilder.validate([
-      DocumentSource(name: 'Texte', text: sermonText),
+      DocumentSource(name: 'Texte', text: prepared.text),
     ]);
     // Le titre de brochure s'écrit en majuscules : la règle de DEC DOCX sur
     // les titres en capitales ne s'applique pas ici.
@@ -279,29 +414,64 @@ class BrochureBuilder {
 
     final rawTitle = _clean(document.title);
     final chapterNumber = DocxBuilder.extractKacouChapterNumber(rawTitle);
-    final title = _displayTitle(rawTitle, chapterNumber);
+    final detected = BrochureLanguage.detect(sermonText);
+    final language = BrochureLanguage.all.containsKey(input.language)
+        ? input.language
+        : detected;
+    final locale =
+        BrochureLanguage.all[language] ?? BrochureLanguage.all['fr']!;
+    final title = _displayTitle(rawTitle, chapterNumber, language);
+    final continuations = prepared.lines;
+    if (continuations.isNotEmpty) {
+      final many = continuations.length > 1;
+      final shown = continuations.take(6).join(', ');
+      warnings.add(
+        '${continuations.length} ligne${many ? 's' : ''} sans numéro '
+        'rattachée${many ? 's' : ''} au paragraphe précédent '
+        '(ligne${many ? 's' : ''} $shown${continuations.length > 6 ? '…' : ''}) : '
+        'vérifiez qu’aucun numéro ne manque.',
+      );
+    }
+    if (language == BrochureLanguage.other &&
+        RegExp(r'\d').hasMatch(input.chaptersText)) {
+      warnings.add(
+        'Langue du texte non reconnue : sans titre de liste ni note dans votre '
+        'langue, ceux en français sont utilisés. Collez-les en tête de la '
+        'liste des titres pour les remplacer.',
+      );
+    }
 
     final blocks = <BrochureBlock>[];
+
     for (final block in document.blocks) {
       if (block.paragraph != null) {
+        // Le paragraphe peut porter des suites sans numéro (voir
+        // [_prepare]).
+        final parts = block.paragraph!.text.split(_plainMark);
         blocks.add(
           BrochureBlock(
             BrochureBlockKind.numbered,
-            _clean(block.paragraph!.text),
+            _clean(parts.first),
             number: block.paragraph!.number,
           ),
         );
+        for (final part in parts.skip(1)) {
+          blocks.add(BrochureBlock(BrochureBlockKind.plain, _clean(part)));
+        }
       } else if (block.sectionTitle != null || block.subtitle != null) {
-        blocks.add(
-          BrochureBlock(
-            BrochureBlockKind.heading,
-            _clean(block.sectionTitle ?? block.subtitle!),
-          ),
-        );
+        final raw = block.sectionTitle ?? block.subtitle!;
+        blocks.add(BrochureBlock(BrochureBlockKind.heading, _clean(raw)));
       } else if (block.concordance != null) {
-        blocks.add(
-          BrochureBlock(BrochureBlockKind.note, _clean(block.concordance!)),
-        );
+        final held = prepared.placeholders[block.concordance!.trim()];
+        if (held == null) {
+          blocks.add(
+            BrochureBlock(BrochureBlockKind.note, _clean(block.concordance!)),
+          );
+        } else {
+          for (final part in held.$2.split(_plainMark)) {
+            blocks.add(BrochureBlock(held.$1, _clean(part)));
+          }
+        }
       }
     }
     if (document.similarChapters != null &&
@@ -328,6 +498,25 @@ class BrochureBuilder {
 
     final list = _parseChapters(input.chaptersText);
     final chapters = list.chapters;
+    // Contacts ou liste copiés d'une autre langue que le texte.
+    if (language != BrochureLanguage.other) {
+      void mismatch(String label, String text, {bool plural = false}) {
+        final other = BrochureLanguage.detect(text);
+        if (other != BrochureLanguage.other && other != language) {
+          warnings.add(
+            '$label sembl${plural ? 'ent' : 'e'} en '
+            '${BrochureLanguage.labelOf(other).toLowerCase()} alors que le '
+            'texte est en ${BrochureLanguage.labelOf(language).toLowerCase()}.',
+          );
+        }
+      }
+
+      mismatch('Les contacts', input.contactsText, plural: true);
+      mismatch(
+        'La liste des titres',
+        chapters.map((chapter) => chapter.title).join(' '),
+      );
+    }
     if (chapters.isEmpty) {
       warnings.add(
         'La liste des titres est vide : la brochure sera imprimée sans liste des chapitres.',
@@ -375,16 +564,228 @@ class BrochureBuilder {
               blocks: blocks,
               contactLines: contactLines,
               chapters: chapters,
-              listHeading: list.heading ?? defaultListHeading,
-              listSubheading: list.subheading ?? defaultListSubheading,
-              note: list.note ?? defaultNote,
+              listHeading: list.heading ?? locale.heading,
+              listSubheading: list.subheading ?? locale.subheading,
+              note: list.note ?? locale.note,
+              language: language,
             ),
       errors: errors,
       warnings: warnings,
     );
   }
 
-  static String _clean(String value) => value
+  /// Sépare, dans le texte d'un paragraphe, ses suites sans numéro.
+  static const _plainMark = '\uE000';
+
+  /// Espace d'une ligne recollée placée devant un nombre : sans lui, « … y
+  /// 7. Éste es » recollé au paragraphe 6 serait coupé en un faux
+  /// paragraphe 7 par le lecteur de DEC DOCX. Rendu en espace par [_clean].
+  static const _spaceMark = '\uE001';
+
+  /// Prépare le texte pour le lecteur de DEC DOCX, sans changer ses règles :
+  ///
+  /// • un intertitre court en capitales juste avant un paragraphe numéroté
+  ///   (« PARTIE DEUX ») serait pris pour un nom d'expéditeur WhatsApp et
+  ///   effacé : il est protégé ;
+  /// • une ligne sans numéro après le premier paragraphe serait refusée,
+  ///   alors que les brochures Word en contiennent (phrase coupée par un
+  ///   retour à la ligne, réplique ou citation). Une phrase coupée est
+  ///   recollée ; une suite est imprimée sans numéro. Un numéro réellement
+  ///   oublié reste détecté par la suite 1, 2, 3…
+  ///
+  /// Les lignes protégées passent sous la forme d'une concordance
+  /// « [Kc.999vN] » que [parse] remplace ensuite par le bon bloc.
+  static ({
+    String text,
+    List<int> lines,
+    Map<String, (BrochureBlockKind, String)> placeholders,
+  })
+  _prepare(String sermonText) {
+    final lines = <String>[];
+    final origin = <int>[];
+    final raw = sermonText.replaceAll('\r\n', '\n').split('\n');
+    for (var i = 0; i < raw.length; i++) {
+      final line = _compose(raw[i]).trim();
+      if (line.isEmpty) continue;
+      lines.add(line);
+      origin.add(i + 1);
+    }
+    final numbered = RegExp(r'^[^\p{L}\p{N}]{0,8}\d{1,4}(?!\d)', unicode: true);
+    final placeholders = <String, (BrochureBlockKind, String)>{};
+    String hold(BrochureBlockKind kind, String text) {
+      final key = '[Kc.999v${placeholders.length + 1}]';
+      placeholders[key] = (kind, text);
+      return key;
+    }
+
+    final kept = [...lines];
+    for (var i = 0; i + 1 < lines.length; i++) {
+      final line = lines[i];
+      final capitals =
+          RegExp(r'\p{Lu}', unicode: true).hasMatch(line) &&
+          !RegExp(r'\p{Ll}', unicode: true).hasMatch(line);
+      final senderShape =
+          line.length <= 60 &&
+          line.split(RegExp(r'\s+')).length <= 5 &&
+          RegExp(
+            r'^[A-Z][A-Za-z0-9._\-]*(?:\s+[A-Z][A-Za-z0-9._\-]*)*$',
+          ).hasMatch(line);
+      if (capitals &&
+          senderShape &&
+          !line.toUpperCase().startsWith('KACOU') &&
+          numbered.hasMatch(lines[i + 1])) {
+        kept[i] = hold(BrochureBlockKind.heading, line);
+      }
+    }
+
+    // Ligne(s) finale(s) « Capítulos semejantes: Kc.… » : note de fin, même
+    // dans une langue que le lecteur de DEC DOCX ne connaît pas.
+    for (var i = kept.length - 1; i >= 0; i--) {
+      if (!_similarChaptersLine(kept[i])) break;
+      kept[i] = hold(BrochureBlockKind.note, kept[i]);
+    }
+
+    final first = DocxBuilder.validate([
+      DocumentSource(name: 'Texte', text: kept.join('\n')),
+    ]);
+    final pattern = RegExp(
+      r'ligne \d+ : ce paragraphe n’a pas de numero -> "(.*)"\. Ajoute',
+    );
+    final rejected = [
+      for (final error in first.errors)
+        if (pattern.firstMatch(error) case final match?) match.group(1)!,
+    ];
+    final removed = List<bool>.filled(lines.length, false);
+    final numbers = <int>[];
+    var from = 0;
+    for (final line in rejected) {
+      final index = kept.indexOf(line, from);
+      if (index < 0) continue;
+      from = index + 1;
+      var previous = index - 1;
+      while (previous >= 0 && removed[previous]) {
+        previous--;
+      }
+      if (previous < 0) continue;
+      numbers.add(origin[index]);
+      final glued = line.replaceAllMapped(
+        RegExp(r'\s+(?=[^\p{L}\p{N}\s]{0,8}\s*\d)', unicode: true),
+        (_) => _spaceMark,
+      );
+      final host = kept[previous];
+      final held = placeholders[host];
+      if (held == null && numbered.hasMatch(host)) {
+        removed[index] = true;
+        kept[previous] = _isSoftWrap(host.split(_plainMark).last, line)
+            ? '$host $glued'
+            : '$host$_plainMark$glued';
+      } else if (held != null && held.$1 == BrochureBlockKind.plain) {
+        removed[index] = true;
+        placeholders[host] = (
+          BrochureBlockKind.plain,
+          _isSoftWrap(held.$2.split(_plainMark).last, line)
+              ? '${held.$2} $line'
+              : '${held.$2}$_plainMark$line',
+        );
+      } else {
+        // Après un intertitre ou une concordance : paragraphe sans numéro.
+        kept[index] = hold(BrochureBlockKind.plain, line);
+      }
+    }
+    return (
+      text: [
+        for (var i = 0; i < kept.length; i++)
+          if (!removed[i]) kept[i],
+      ].join('\n'),
+      lines: numbers,
+      placeholders: placeholders,
+    );
+  }
+
+  /// Ligne « Chapitres similaires : Kc.… » (toutes langues connues).
+  static bool _similarChaptersLine(String value) {
+    final v = value.trim();
+    if (RegExp(
+      r'^\p{L}[\p{L}\p{M}\s’\x27()\-]{0,100}[:：]\s*Kc\.?\s*\d{1,3}'
+      r'(?:\s*[,;،、]\s*(?:Kc\.?\s*)?\d{1,3})*\s*\.?$',
+      unicode: true,
+      caseSensitive: false,
+    ).hasMatch(v)) {
+      return true;
+    }
+    return RegExp(
+      r'^(?:chapitres?(?:\s+similaires)?|cap[ií]tulos?(?:\s+(?:similares|'
+      r'semejantes))?|similar\s+chapters?|ähnliche\s+kapitel|capitoli\s+simili'
+      r'|cap[ií]tulos?\s+semelhantes|ikapitulu\s+solikanana|mharidzo\s+'
+      r'dzakaezana|cutubyada\s+la\s+midka\s+ah|chương\s+tương\s+tự|benzer\s+'
+      r'bölüm(?:ler)?)[\s ]*:',
+      unicode: true,
+      caseSensitive: false,
+    ).hasMatch(v);
+  }
+
+  /// Vrai si `line` prolonge la phrase de `previous` (retour à la ligne).
+  static bool _isSoftWrap(String previous, String line) {
+    if (RegExp(r'^\p{Ll}', unicode: true).hasMatch(line)) return true;
+    return !RegExp(r'[.!?…:;»”"’)\]]\s*$').hasMatch(previous.trim());
+  }
+
+  static const _combining = <int, (String, String)>{
+    0x300: ('aeiouAEIOU', 'àèìòùÀÈÌÒÙ'),
+    0x301: ('aeiouyAEIOUY', 'áéíóúýÁÉÍÓÚÝ'),
+    0x302: ('aeiouAEIOU', 'âêîôûÂÊÎÔÛ'),
+    0x303: ('anoANO', 'ãñõÃÑÕ'),
+    0x308: ('aeiouyAEIOU', 'äëïöüÿÄËÏÖÜ'),
+    0x327: ('cC', 'çÇ'),
+  };
+  static const _greekOxia = <int, int>{
+    0x1F71: 0x03AC,
+    0x1F73: 0x03AD,
+    0x1F75: 0x03AE,
+    0x1F77: 0x03AF,
+    0x1F79: 0x03CC,
+    0x1F7B: 0x03CD,
+    0x1F7D: 0x03CE,
+  };
+  static const _greekLookalikes = <String, String>{
+    'ά': 'á',
+    'έ': 'é',
+    'ί': 'í',
+    'ό': 'ó',
+    'ύ': 'ú',
+    'Ά': 'Á',
+    'Έ': 'É',
+    'Ί': 'Í',
+    'Ό': 'Ó',
+    'Ύ': 'Ú',
+    'ο': 'o',
+    'α': 'a',
+  };
+
+  /// Forme composée des lettres accentuées courantes (e + ◌́ → é), et
+  /// voyelles grecques glissées dans un mot latin (« ocurriό ») : même
+  /// dessin, mais absentes de la police → lettre latine.
+  static String _compose(String value) {
+    final out = <int>[];
+    for (final rune in value.runes) {
+      final pair = _combining[rune];
+      if (pair != null && out.isNotEmpty) {
+        final at = pair.$1.indexOf(String.fromCharCode(out.last));
+        if (at >= 0) {
+          out[out.length - 1] = pair.$2.codeUnitAt(at);
+          continue;
+        }
+      }
+      out.add(_greekOxia[rune] ?? rune);
+    }
+    return String.fromCharCodes(out).replaceAllMapped(
+      RegExp(r'(?<=[A-Za-zÀ-ÿ])[άέίόύΆΈΊΌΎοα]|[άέίόύΆΈΊΌΎοα](?=[A-Za-zÀ-ÿ])'),
+      (m) => _greekLookalikes[m[0]!]!,
+    );
+  }
+
+  static String _clean(String value) => _compose(value)
+      .replaceAll(_spaceMark, ' ')
       .replaceAll('\t', ' ')
       .replaceAll(RegExp(r'[​-‍﻿]'), '')
       .replaceAll(RegExp(r'[   ]{2,}'), ' ')
@@ -395,11 +796,19 @@ class BrochureBuilder {
     caseSensitive: false,
   );
 
-  static String _displayTitle(String raw, int? number) {
+  /// Brochures françaises : « KACOU 183 (Kc.183) : TITRE » ; autres
+  /// langues, comme les originaux espagnols : « KACOU 1: TITRE ».
+  static String _displayTitle(
+    String raw,
+    int? number, [
+    String language = 'fr',
+  ]) {
     final match = _titlePattern.firstMatch(raw);
     if (match == null || number == null) return raw.toUpperCase();
-    final rest = match.group(2)!.trim();
-    return 'KACOU $number (Kc.$number) : ${rest.toUpperCase()}';
+    final rest = match.group(2)!.trim().toUpperCase();
+    return language == 'fr'
+        ? 'KACOU $number (Kc.$number) : $rest'
+        : 'KACOU $number: $rest';
   }
 
   static String _chapterTitleFrom(String raw) {
@@ -445,6 +854,16 @@ class BrochureBuilder {
         caseSensitive: false,
       ).hasMatch(line)) {
         subheading = line;
+        continue;
+      }
+      // Avant la première entrée : titre de la liste (toute langue) puis
+      // sous-titre entre parenthèses.
+      if (last == null && note == null && !entry.hasMatch(line)) {
+        if (RegExp(r'^\(.*\)$').hasMatch(line) || heading != null) {
+          subheading ??= line;
+        } else {
+          heading = line.toUpperCase();
+        }
         continue;
       }
       if (RegExp(r'^N\.?\s?B\.?\s*[:：]', caseSensitive: false).hasMatch(line)) {
@@ -508,8 +927,25 @@ class BrochureBuilder {
       buffer.clear();
     }
 
-    for (final rune in text.runes) {
-      final char = String.fromCharCode(rune);
+    final chars = text.runes.map(String.fromCharCode).toList();
+    for (var i = 0; i < chars.length; i++) {
+      final char = chars[i];
+      // Références « [Kc.10v1] » en italique, comme dans les brochures Word.
+      if (char == '[' &&
+          depth == 0 &&
+          RegExp(
+            r'^\[\s*Kc\.',
+            caseSensitive: false,
+          ).hasMatch(chars.skip(i).take(6).join())) {
+        final end = chars.indexOf(']', i);
+        if (end > i) {
+          flush(roman);
+          buffer.write(chars.sublist(i, end + 1).join());
+          flush(italic);
+          i = end;
+          continue;
+        }
+      }
       if (char == '«') {
         if (depth == 0) flush(roman);
         depth++;
@@ -612,12 +1048,17 @@ class BrochureBuilder {
     );
   }
 
+  /// Typographie française (espaces insécables) seulement pour le français.
+  static String Function(String) _typography(BrochureContent content) =>
+      content.french ? frenchSpacing : (String text) => text;
+
   static _SermonLayout _layoutSermon(
     BrochureContent content,
     _Metrics metrics,
     double size,
     double factor,
   ) {
+    final frenchSpacing = _typography(content);
     final leading = (size * factor * 20).roundToDouble() / 20;
     final paras = <_Para>[];
     paras.add(
@@ -665,6 +1106,20 @@ class BrochureBuilder {
               keepTogether: true,
             ),
           );
+        case BrochureBlockKind.plain:
+          // Suite d'un paragraphe (réplique, citation) : sans numéro.
+          paras.add(
+            _Para(
+              _quoteRuns(
+                frenchSpacing(block.text),
+                _Face.serif,
+                _Face.serifItalic,
+              ),
+              size: size,
+              leading: leading,
+              align: _Align.justify,
+            ),
+          );
         case BrochureBlockKind.note:
           paras.add(
             _Para(
@@ -704,7 +1159,7 @@ class BrochureBuilder {
         final lineSize = isContact ? 12.0 : 11.0;
         endMatter.add(
           _Para(
-            _contactRuns(line),
+            _contactRuns(line, french: content.french),
             size: lineSize,
             leading: (lineSize * 1.15 * 20).roundToDouble() / 20,
             align: _Align.center,
@@ -726,10 +1181,11 @@ class BrochureBuilder {
   }
 
   static final _contactGroup = RegExp(
-    r'([^\s():;][^():;]{0,40}?)\s*[:：]\s*(\([^)]*\)|\+[\d\s–\-]+\d)',
+    r'([^\s():;][^():;]{0,40}?)\s*[:：]\s*(\((?:[^()]|\([^()]*\))*\)|\+[\d\s–\-]+\d)',
   );
 
-  static List<_Piece> _contactRuns(String line) {
+  static List<_Piece> _contactRuns(String line, {bool french = true}) {
+    final spacing = french ? frenchSpacing : (String text) => text;
     final pieces = <_Piece>[];
     var index = 0;
     for (final match in _contactGroup.allMatches(line)) {
@@ -747,14 +1203,16 @@ class BrochureBuilder {
           .replaceAll(RegExp(r'\(\s+'), '(')
           .replaceAll(RegExp(r'\s+\)'), ')')
           .replaceAll(' ', _nbsp);
-      pieces.add(_Piece('$country$_nbsp:', _Face.serifBoldItalic));
+      pieces.add(
+        _Piece(french ? '$country$_nbsp:' : '$country:', _Face.serifBoldItalic),
+      );
       pieces.add(_Piece('$_nbsp$numbers', _Face.serifItalic));
       index = match.end;
     }
     if (index < line.length) {
       final rest = line.substring(index);
       if (rest.trim().isNotEmpty) {
-        pieces.add(_Piece(frenchSpacing(rest.trim()), _Face.serifItalic));
+        pieces.add(_Piece(spacing(rest.trim()), _Face.serifItalic));
       }
     }
     if (pieces.isEmpty) pieces.add(_Piece(line, _Face.serifItalic));
@@ -766,6 +1224,9 @@ class BrochureBuilder {
     _Metrics metrics,
     double size,
   ) {
+    final frenchSpacing = _typography(content);
+    String label(int number) =>
+        content.french ? 'Kacou$_nbsp$number$_nbsp:' : 'Kacou$_nbsp$number:';
     final leading = (size * 1.13 * 20).roundToDouble() / 20;
     final items = <_Para>[
       _Para(
@@ -789,7 +1250,7 @@ class BrochureBuilder {
       for (final chapter in content.chapters)
         _Para(
           [
-            _Piece('Kacou$_nbsp${chapter.number}$_nbsp:', _Face.garamondBold),
+            _Piece(label(chapter.number), _Face.garamondBold),
             _Piece(' ${frenchSpacing(chapter.title)}', _Face.garamond),
           ],
           size: size,
@@ -814,6 +1275,51 @@ class BrochureBuilder {
   // ---------------------------------------------------------------------
   // Sorties
   // ---------------------------------------------------------------------
+
+  /// Caractères du texte que les polices de la brochure ne savent pas
+  /// dessiner (ils seraient imprimés comme un carré vide).
+  static List<String> missingCharacters(
+    BrochureContent content,
+    BrochureFonts fonts,
+  ) {
+    final serif = _Cmap.parse(fonts.serifRegular);
+    final garamond = _Cmap.parse(fonts.garamondRegular);
+    final missing = <String>{};
+    void check(String text, _Cmap? font) {
+      if (font == null) return;
+      for (final rune in text.runes) {
+        if (rune < 0x21 ||
+            rune == 0xA0 ||
+            rune == 0x202F ||
+            (rune >= 0x2000 && rune <= 0x200F) ||
+            rune == 0xE000) {
+          continue;
+        }
+        if (!font.has(rune)) missing.add(String.fromCharCode(rune));
+      }
+    }
+
+    check(content.title, serif);
+    for (final block in content.blocks) {
+      check(block.text, serif);
+    }
+    for (final line in content.contactLines) {
+      check(line, serif);
+    }
+    if (content.chapters.isNotEmpty) {
+      for (final chapter in content.chapters) {
+        check(chapter.title, garamond);
+      }
+      for (final text in [
+        content.listHeading,
+        content.listSubheading,
+        content.note,
+      ]) {
+        check(text, garamond);
+      }
+    }
+    return missing.toList();
+  }
 
   static BrochureFiles export(BrochureLayout layout, BrochureFonts fonts) {
     return BrochureFiles(
@@ -921,19 +1427,20 @@ class BrochureBuilder {
 
     String paragraph(_Para para, {String extraProps = ''}) {
       if (para.isImage) {
-        return '<w:p><w:pPr><w:keepNext/><w:keepLines/>'
+        return '<w:p><w:pPr>'
             '<w:spacing w:before="${twips(para.spaceBefore)}" w:after="${twips(para.spaceAfter)}" w:line="240" w:lineRule="auto"/>'
             '<w:jc w:val="center"/></w:pPr>'
             '${hasOrnament ? _inlineImage(_ornamentWidth, para.imageHeight) : ''}</w:p>';
       }
       if (para.isSpacer) {
-        return '<w:p><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="0" '
+        return '<w:p><w:pPr><w:spacing w:before="0" w:after="0" '
             'w:line="${twips(para.spaceAfter)}" w:lineRule="exact"/></w:pPr></w:p>';
       }
       final props = StringBuffer('<w:pPr>');
       props.write(extraProps);
-      if (para.keepWithNext) props.write('<w:keepNext/>');
-      if (para.keepTogether) props.write('<w:keepLines/>');
+      // Pas de « paragraphes solidaires » ni « lignes solidaires » : Word
+      // afficherait un carré noir dans la marge. Les sauts voulus par la mise
+      // en page sont des sauts de section (voir `breakBefore`).
       props.write('<w:widowControl/>');
       props.write(
         '<w:spacing w:before="${twips(para.spaceBefore)}" w:after="${twips(para.spaceAfter)}" '
@@ -947,9 +1454,6 @@ class BrochureBuilder {
       return '<w:p>$props$runs</w:p>';
     }
 
-    for (final para in sermon.paras) {
-      body.write(paragraph(para));
-    }
     final endMatter = sermon.endMatter;
     final listItems = list?.items ?? const <_Para>[];
 
@@ -980,61 +1484,64 @@ class BrochureBuilder {
           '</w:sectPr>';
     }
 
-    // Fin de la première section : le dernier paragraphe porte le saut.
-    final sermonEnd = <String>[for (final para in endMatter) paragraph(para)];
-    final firstSection = section(
-      type: 'nextPage',
-      blank: false,
-      titlePage: true,
-    );
-    if (sermonEnd.isEmpty) {
-      body.write('<w:p><w:pPr>$firstSection</w:pPr></w:p>');
-    } else {
-      for (var i = 0; i < sermonEnd.length - 1; i++) {
-        body.write(sermonEnd[i]);
-      }
-      final lastPara = endMatter.last;
-      body.write(
-        paragraph(lastPara).replaceFirst('</w:pPr>', '$firstSection</w:pPr>'),
+    // Sections : le texte (coupé là où la mise en page change de page pour
+    // garder un titre avec la suite ou le bloc final entier), une section
+    // par page blanche, la liste à deux colonnes, puis une section continue
+    // pour la note (Word équilibre alors les colonnes de la dernière page).
+    final sections = <({List<String> paras, String props})>[];
+    var current = <String>[];
+    var firstSection = true;
+    String textSection() {
+      final props = section(
+        type: 'nextPage',
+        blank: false,
+        titlePage: firstSection,
       );
+      firstSection = false;
+      return props;
     }
 
-    if (summary.blankPages > 0 && list != null) {
-      for (var i = 0; i < summary.blankPages; i++) {
-        final isLast = i == summary.blankPages - 1;
-        body.write(
-          '<w:p><w:pPr>${i > 0 ? '<w:pageBreakBefore/>' : ''}'
-          '${isLast ? section(type: 'nextPage', blank: true) : ''}</w:pPr></w:p>',
-        );
+    for (final para in [...sermon.paras, ...endMatter]) {
+      if (para.breakBefore && current.isNotEmpty) {
+        sections.add((paras: current, props: textSection()));
+        current = <String>[];
       }
+      current.add(paragraph(para));
     }
-
+    sections.add((paras: current, props: textSection()));
+    for (var i = 0; i < summary.blankPages; i++) {
+      sections.add((
+        paras: const ['<w:p><w:pPr></w:pPr></w:p>'],
+        props: section(type: 'nextPage', blank: true),
+      ));
+    }
     if (list != null) {
-      // Section à deux colonnes, puis section continue pour la note :
-      // Word équilibre alors les colonnes de la dernière page.
-      for (var i = 0; i < listItems.length; i++) {
-        final xml = paragraph(listItems[i]);
+      sections.add((
+        paras: [for (final item in listItems) paragraph(item)],
+        props: section(type: 'nextPage', blank: false, columns: 2),
+      ));
+      sections.add((
+        paras: [paragraph(list.note)],
+        props: section(type: 'continuous', blank: false),
+      ));
+    }
+    for (var s = 0; s < sections.length; s++) {
+      final paras = sections[s].paras;
+      final isLast = s == sections.length - 1;
+      for (var i = 0; i < paras.length; i++) {
+        // Le dernier paragraphe d'une section porte son saut de section ;
+        // la dernière section est décrite à la fin du corps.
         body.write(
-          i == listItems.length - 1
-              ? xml.replaceFirst(
+          !isLast && i == paras.length - 1
+              ? paras[i].replaceFirst(
                   '</w:pPr>',
-                  '${section(type: 'nextPage', blank: false, columns: 2)}</w:pPr>',
+                  '${sections[s].props}</w:pPr>',
                 )
-              : xml,
+              : paras[i],
         );
       }
-      body.write(paragraph(list.note));
     }
-
-    final trailingBlanks = list == null ? summary.blankPages : 0;
-    for (var i = 0; i < trailingBlanks; i++) {
-      body.write('<w:p><w:pPr><w:pageBreakBefore/></w:pPr></w:p>');
-    }
-
-    final finalSection = section(
-      type: list != null ? 'continuous' : 'nextPage',
-      blank: false,
-    );
+    final finalSection = sections.last.props;
     final documentXml =
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<w:document xmlns:wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas" '
@@ -1078,7 +1585,10 @@ class BrochureBuilder {
     addText('docProps/app.xml', _app);
     addText('word/document.xml', documentXml);
     addText('word/_rels/document.xml.rels', _documentRels(hasOrnament));
-    addText('word/styles.xml', _styles(summary.bodySize));
+    addText(
+      'word/styles.xml',
+      _styles(summary.bodySize, layout.content.language),
+    );
     addText('word/settings.xml', _settings);
     addText('word/header1.xml', headerXml);
     addText('word/header2.xml', _headerFooter('hdr', ''));
@@ -1151,13 +1661,17 @@ class BrochureBuilder {
       '${ornament ? '<Relationship Id="rIdOrnament" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/ornement.png"/>' : ''}'
       '</Relationships>';
 
-  static String _styles(double bodySize) {
+  static String _styles(double bodySize, [String language = 'fr']) {
     final size = (bodySize * 2).round();
+    final word = BrochureLanguage.all[language]?.word;
+    final lang = word == null
+        ? ''
+        : '<w:lang w:val="$word" w:eastAsia="$word"/>';
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
         '<w:docDefaults><w:rPrDefault><w:rPr>'
         '<w:rFonts w:ascii="Times New Roman" w:eastAsia="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>'
-        '<w:sz w:val="$size"/><w:szCs w:val="$size"/><w:lang w:val="fr-FR" w:eastAsia="fr-FR"/>'
+        '<w:sz w:val="$size"/><w:szCs w:val="$size"/>$lang'
         '</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
         '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:widowControl/></w:pPr></w:style>'
         '<w:style w:type="paragraph" w:styleId="Header"><w:name w:val="header"/><w:basedOn w:val="Normal"/><w:pPr><w:tabs><w:tab w:val="center" w:pos="4536"/><w:tab w:val="right" w:pos="9072"/></w:tabs></w:pPr></w:style>'
@@ -1299,6 +1813,11 @@ class _Para {
   final bool isImage;
   final bool isSpacer;
   final double imageHeight;
+
+  /// Placé en haut d'une nouvelle page par les règles d'enchaînement : le
+  /// fichier Word porte alors un saut de section juste avant ce paragraphe
+  /// (au lieu des marques « paragraphes solidaires » de Word).
+  bool breakBefore = false;
 }
 
 class _Word {
@@ -1665,6 +2184,7 @@ class _Flow {
       final para = item.para;
       if (para.keepWithNext && !atTop && y + chainHeight(i) > _bottom + .01) {
         newPage();
+        para.breakBefore = true;
       }
       final before = atTop ? 0.0 : para.spaceBefore;
 
@@ -1693,6 +2213,7 @@ class _Flow {
           !atTop &&
           y + before + lines.length * para.leading > _bottom + .01) {
         newPage();
+        para.breakBefore = true;
       }
       y += atTop ? 0 : para.spaceBefore;
       var index = 0;
@@ -1998,5 +2519,107 @@ class _Painter {
       BrochureBuilder.pageHeight - BrochureBuilder._footerBottom - 12.65,
       12.65,
     );
+  }
+}
+
+/// Table « cmap » d'une police TrueType : quels caractères elle dessine.
+class _Cmap {
+  _Cmap._(this._ranges);
+
+  /// Plages [début, fin] de caractères ayant un dessin.
+  final List<(int, int)> _ranges;
+
+  bool has(int rune) {
+    var low = 0;
+    var high = _ranges.length - 1;
+    while (low <= high) {
+      final mid = (low + high) >> 1;
+      final (start, end) = _ranges[mid];
+      if (rune < start) {
+        high = mid - 1;
+      } else if (rune > end) {
+        low = mid + 1;
+      } else {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static _Cmap? parse(List<int> bytes) {
+    try {
+      final data = ByteData.sublistView(Uint8List.fromList(bytes));
+      final tables = data.getUint16(4);
+      var cmap = -1;
+      for (var i = 0; i < tables; i++) {
+        final record = 12 + i * 16;
+        if (String.fromCharCodes(bytes.sublist(record, record + 4)) == 'cmap') {
+          cmap = data.getUint32(record + 8);
+        }
+      }
+      if (cmap < 0) return null;
+      int? best;
+      var bestScore = 0;
+      final count = data.getUint16(cmap + 2);
+      for (var i = 0; i < count; i++) {
+        final platform = data.getUint16(cmap + 4 + i * 8);
+        final encoding = data.getUint16(cmap + 6 + i * 8);
+        final offset = cmap + data.getUint32(cmap + 8 + i * 8);
+        final format = data.getUint16(offset);
+        final score = format == 12
+            ? 3
+            : format == 4 && (platform == 3 || platform == 0)
+            ? (encoding == 1 || platform == 0 ? 2 : 1)
+            : 0;
+        if (score > bestScore) {
+          best = offset;
+          bestScore = score;
+        }
+      }
+      if (best == null) return null;
+      final ranges = <(int, int)>[];
+      if (data.getUint16(best) == 12) {
+        final groups = data.getUint32(best + 12);
+        for (var i = 0; i < groups; i++) {
+          final at = best + 16 + i * 12;
+          if (data.getUint32(at + 8) == 0) continue;
+          ranges.add((data.getUint32(at), data.getUint32(at + 4)));
+        }
+      } else {
+        final segments = data.getUint16(best + 6) ~/ 2;
+        final ends = best + 14;
+        final starts = ends + segments * 2 + 2;
+        final deltas = starts + segments * 2;
+        final offsets = deltas + segments * 2;
+        for (var i = 0; i < segments; i++) {
+          final end = data.getUint16(ends + i * 2);
+          final start = data.getUint16(starts + i * 2);
+          final delta = data.getInt16(deltas + i * 2);
+          final rangeOffset = data.getUint16(offsets + i * 2);
+          if (start == 0xFFFF) continue;
+          int glyph(int code) {
+            if (rangeOffset == 0) return (code + delta) & 0xFFFF;
+            final at = offsets + i * 2 + rangeOffset + (code - start) * 2;
+            final value = data.getUint16(at);
+            return value == 0 ? 0 : (value + delta) & 0xFFFF;
+          }
+
+          int? open;
+          for (var code = start; code <= end; code++) {
+            final present = glyph(code) != 0;
+            if (present && open == null) open = code;
+            if (!present && open != null) {
+              ranges.add((open, code - 1));
+              open = null;
+            }
+          }
+          if (open != null) ranges.add((open, end));
+        }
+      }
+      ranges.sort((a, b) => a.$1.compareTo(b.$1));
+      return _Cmap._(ranges);
+    } catch (_) {
+      return null;
+    }
   }
 }
