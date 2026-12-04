@@ -44,7 +44,7 @@ jobs:
         run: |
           flutter analyze
           flutter test test/widget_test.dart test/cloud_storage_test.dart test/verse_editor_test.dart test/french_consistency_test.dart test/draft_session_test.dart test/localized_issues_test.dart
-          node --test test/cloud_storage_web_test.mjs test/app_bootstrap_test.mjs
+          node --test test/cloud_storage_web_test.mjs test/app_bootstrap_test.mjs test/office_bridge_test.mjs
 
       - name: Build the current Web application
         run: flutter build web --release --base-href /dec-docx/
