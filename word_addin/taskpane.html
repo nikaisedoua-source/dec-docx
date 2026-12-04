@@ -4,12 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>DEC DOCX · Studio Word</title>
-    <link rel="stylesheet" href="taskpane.css?v=2.0.0" />
+    <link rel="stylesheet" href="taskpane.css?v=2.1.0" />
     <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
   </head>
   <body>
     <main class="shell" id="app" data-state="idle">
-      <!-- Hero -->
+      <!-- En-tête compact : les étapes restent visibles sans faire défiler -->
       <header class="hero">
         <div class="hero-top">
           <div class="brand">
@@ -23,72 +23,8 @@
           </div>
           <span class="chip" id="host-chip" data-tone="wait"><i></i><span>Connexion…</span></span>
         </div>
-
-        <svg class="hero-art" viewBox="0 0 320 132" role="img" aria-label="Un livre ouvert dont les versets s’envolent vers un document Word mis en forme">
-          <defs>
-            <linearGradient id="g-ribbon" x1="0" x2="1">
-              <stop offset="0" stop-color="#ff7af5"/>
-              <stop offset=".55" stop-color="#c48bff"/>
-              <stop offset="1" stop-color="#7fd8ff"/>
-            </linearGradient>
-            <linearGradient id="g-page" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#ffffff"/>
-              <stop offset="1" stop-color="#efe6ff"/>
-            </linearGradient>
-            <radialGradient id="g-glow" cx=".5" cy=".5" r=".5">
-              <stop offset="0" stop-color="#ff9bf7" stop-opacity=".55"/>
-              <stop offset="1" stop-color="#ff9bf7" stop-opacity="0"/>
-            </radialGradient>
-          </defs>
-          <circle cx="62" cy="80" r="58" fill="url(#g-glow)"/>
-          <circle cx="262" cy="58" r="52" fill="url(#g-glow)" opacity=".7"/>
-          <!-- stars -->
-          <g fill="#fff" class="twinkle">
-            <circle cx="120" cy="18" r="1.4"/><circle cx="196" cy="12" r="1"/><circle cx="300" cy="112" r="1.3"/>
-            <circle cx="22" cy="24" r="1"/><circle cx="160" cy="118" r="1.1"/><circle cx="232" cy="122" r="0.9"/>
-          </g>
-          <path d="M150 30l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#ffe08a" class="twinkle slow"/>
-          <!-- open book -->
-          <g transform="translate(16 54)">
-            <path d="M48 66C34 58 16 57 2 60V8c14-3 32-2 46 6z" fill="#3b0d74" stroke="#d9b8ff" stroke-width="1.4"/>
-            <path d="M48 66c14-8 32-9 46-6V8C80 5 62 6 48 14z" fill="#4a1288" stroke="#d9b8ff" stroke-width="1.4"/>
-            <path d="M48 14v52" stroke="#d9b8ff" stroke-width="1.4"/>
-            <g stroke="#e9d5ff" stroke-width="2" stroke-linecap="round" opacity=".8">
-              <path d="M10 20h28M10 28h30M10 36h24M10 44h29"/>
-              <path d="M58 20h26M58 28h30M58 36h22M58 44h28"/>
-            </g>
-          </g>
-          <!-- ribbon of verses -->
-          <path class="ribbon" d="M66 60C100 20 150 96 186 58S238 30 236 46" fill="none" stroke="url(#g-ribbon)" stroke-width="3.2" stroke-linecap="round"/>
-          <g font-family="Georgia, 'Times New Roman', serif" font-size="11" font-weight="700" text-anchor="middle">
-            <g class="float f1"><circle cx="104" cy="46" r="9" fill="#ff7af5"/><text x="104" y="50" fill="#2b0157">1</text></g>
-            <g class="float f2"><circle cx="146" cy="68" r="9" fill="#d49bff"/><text x="146" y="72" fill="#2b0157">2</text></g>
-            <g class="float f3"><circle cx="188" cy="56" r="9" fill="#9fd9ff"/><text x="188" y="60" fill="#06294d">3</text></g>
-          </g>
-          <!-- formatted document -->
-          <g transform="translate(236 22)"><g class="doc">
-            <rect x="6" y="6" width="68" height="92" rx="8" fill="#1a0440" opacity=".35"/>
-            <rect width="68" height="92" rx="8" fill="url(#g-page)"/>
-            <rect x="10" y="12" width="34" height="6" rx="3" fill="#7a35e8"/>
-            <g fill="#8a087d"><circle cx="13" cy="30" r="3"/><circle cx="13" cy="46" r="3"/><circle cx="13" cy="62" r="3"/></g>
-            <g fill="#cdbbe6"><rect x="20" y="27" width="38" height="5" rx="2.5"/><rect x="20" y="43" width="32" height="5" rx="2.5"/><rect x="20" y="59" width="36" height="5" rx="2.5"/></g>
-            <g fill="#e6dcf3"><rect x="20" y="35" width="26" height="4" rx="2"/><rect x="20" y="51" width="30" height="4" rx="2"/><rect x="20" y="67" width="22" height="4" rx="2"/></g>
-            <rect x="10" y="78" width="48" height="4" rx="2" fill="#e6dcf3"/>
-            <circle cx="62" cy="6" r="11" fill="#22c58b" stroke="#fff" stroke-width="2.5"/>
-            <path d="M57 6l3.4 3.4L67 3" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-          </g></g>
-        </svg>
-
-        <h1>Tes versets, prêts pour Word</h1>
-        <p class="hero-lead">Sélectionne, laisse DEC DOCX contrôler et mettre en forme, retrouve le résultat à sa place.</p>
+        <p class="hero-lead">Sélectionne tes versets dans Word, choisis où placer le résultat, puis lance la mise en forme.</p>
       </header>
-
-      <!-- Journey rail -->
-      <ol class="rail" aria-label="Étapes">
-        <li data-step="select" data-state="active"><span class="dot">1</span><span class="lbl">Sélection</span></li>
-        <li data-step="format"><span class="dot">2</span><span class="lbl">Mise en forme</span></li>
-        <li data-step="insert"><span class="dot">3</span><span class="lbl">Insertion</span></li>
-      </ol>
 
       <!-- Step 1: selection -->
       <section class="card" id="card-selection" aria-labelledby="sel-title">
@@ -243,9 +179,9 @@
 
       <footer class="foot">
         <a href="https://nikaisedoua-source.github.io/dec-docx/word.html" target="_blank" rel="noopener">Aide et installation</a>
-        <span id="version">v2.0.0</span>
+        <span id="version">v2.1.0</span>
       </footer>
     </main>
-    <script src="taskpane.js?v=2.0.0"></script>
+    <script src="taskpane.js?v=2.1.0"></script>
   </body>
 </html>
