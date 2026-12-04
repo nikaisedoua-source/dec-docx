@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'brochure_page.dart';
 import 'docx_builder.dart';
 import 'cloud/cloud_models.dart';
 import 'cloud/cloud_panel.dart';
@@ -1941,6 +1942,37 @@ class _GeneratorPageState extends State<GeneratorPage>
     }
   }
 
+  void _openBrochure() {
+    final palette = _palette;
+    final title = _chapterTitleController.text.trim();
+    final text = [
+      if (_manualTextController.text.trim().isNotEmpty)
+        _manualTextController.text.trim(),
+      ..._fileSources.map((source) => source.text.trim()),
+    ].join('\n');
+    final startsWithTitle =
+        title.isEmpty ||
+        text.toLowerCase().startsWith(title.toLowerCase().split(':').first);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BrochurePage(
+          colors: BrochureColors(
+            background: palette.background,
+            surface: palette.surfaceStrong,
+            text: palette.text,
+            mutedText: palette.mutedText,
+            accent: palette.accent,
+            accentText: palette.accentText,
+            border: palette.border,
+          ),
+          initialSermonText: text.isEmpty || startsWithTitle
+              ? text
+              : '$title\n$text',
+        ),
+      ),
+    );
+  }
+
   Future<void> _openPdfStudio() async {
     final opened = await launchUrl(
       Uri.parse('https://pdfstudio-ten.vercel.app/'),
@@ -2770,6 +2802,7 @@ class _GeneratorPageState extends State<GeneratorPage>
                     onOpenWordAddIn: _openWordAddIn,
                     onOpenBrowserExtension: _openBrowserExtension,
                     onOpenPdfStudio: _openPdfStudio,
+                    onOpenBrochure: _openBrochure,
                     onOpenLibraryFolder: _openLibraryFolder,
                     onGenerate: _generate,
                     onRemoveSource: _removeSource,
@@ -4138,6 +4171,7 @@ class _SettingsPanel extends StatelessWidget {
     required this.onOpenWordAddIn,
     required this.onOpenBrowserExtension,
     required this.onOpenPdfStudio,
+    required this.onOpenBrochure,
     required this.onOpenLibraryFolder,
   });
 
@@ -4166,6 +4200,7 @@ class _SettingsPanel extends StatelessWidget {
   final VoidCallback onOpenWordAddIn;
   final VoidCallback onOpenBrowserExtension;
   final VoidCallback onOpenPdfStudio;
+  final VoidCallback onOpenBrochure;
   final VoidCallback onOpenLibraryFolder;
 
   @override
@@ -4483,6 +4518,17 @@ class _SettingsPanel extends StatelessWidget {
                       onPressed: onOpenPdfStudio,
                       icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
                       label: const Text('PDF Studio ↗'),
+                    ),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: palette.text,
+                        side: BorderSide(
+                          color: palette.accent.withValues(alpha: .65),
+                        ),
+                      ),
+                      onPressed: onOpenBrochure,
+                      icon: const Icon(Icons.auto_stories_outlined, size: 18),
+                      label: const Text('Brochure d’impression'),
                     ),
                   ],
                 ),
