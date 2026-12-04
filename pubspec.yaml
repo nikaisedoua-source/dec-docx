@@ -76,6 +76,7 @@ flutter:
   assets:
     - assets/brand/dnts-document.webp
     - assets/illustrations/docx-repair-hero.webp
+    - assets/brochure/
 
   # To add assets to your application, add an assets section, like this:
   # assets:
