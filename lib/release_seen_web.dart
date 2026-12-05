@@ -15,3 +15,18 @@ Future<bool> markReleaseSeen(String version) async {
     return false;
   }
 }
+
+/// Préférence d'affichage mémorisée dans le navigateur (style choisi, etc.).
+Future<String?> readPreference(String key) async {
+  try {
+    return _getItem('dec-docx-$key'.toJS)?.toDart;
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> writePreference(String key, String value) async {
+  try {
+    _setItem('dec-docx-$key'.toJS, value.toJS);
+  } catch (_) {}
+}
