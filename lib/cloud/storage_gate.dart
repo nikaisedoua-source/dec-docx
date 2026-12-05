@@ -115,28 +115,13 @@ class _StorageGateState extends State<StorageGate> {
         _storage.mode == 'folder' && _storage.folder != null;
     final platformDesign = PlatformDesign.current();
     final cardWidth = (MediaQuery.sizeOf(context).width - 40).clamp(0.0, 560.0);
-    final background = switch (platformDesign.platform) {
-      TargetPlatform.iOS || TargetPlatform.macOS => const Color(0xFFF2F3F7),
-      TargetPlatform.windows => const Color(0xFFEAF2F8),
-      TargetPlatform.linux => const Color(0xFFF2EDF5),
-      _ => const Color(0xFFF5F1FA),
-    };
+    final theme = Theme.of(context);
+    // Le style choisi (Papier, Cabine…) fournit le fond et la carte.
+    final pageBackground = theme.scaffoldBackgroundColor;
     return Scaffold(
-      backgroundColor: background,
+      backgroundColor: pageBackground,
       body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              background,
-              Color.alphaBlend(
-                platformDesign.accent.withValues(alpha: .12),
-                background,
-              ),
-            ],
-          ),
-        ),
+        decoration: BoxDecoration(color: pageBackground),
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -146,7 +131,7 @@ class _StorageGateState extends State<StorageGate> {
                 child: SizedBox(
                   width: cardWidth,
                   child: GlassSurface(
-                    tint: const Color(0xFFFDFDFF),
+                    tint: theme.colorScheme.surface,
                     radius: platformDesign.surfaceRadius,
                     child: Padding(
                       padding: EdgeInsets.all(
@@ -158,7 +143,7 @@ class _StorageGateState extends State<StorageGate> {
                           Icon(
                             Icons.folder_copy_outlined,
                             size: 38,
-                            color: platformDesign.accent,
+                            color: theme.colorScheme.primary,
                           ),
                           const SizedBox(height: 14),
                           Text(

@@ -1,6 +1,29 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'platform_design.dart';
+
+/// Choisit l'aspect des surfaces : plates (Papier, Cabine) ou verre (Aura).
+class SurfaceStyle extends InheritedWidget {
+  const SurfaceStyle({
+    super.key,
+    required this.flat,
+    required super.child,
+    this.edge,
+  });
+
+  final bool flat;
+
+  /// Filet des surfaces plates.
+  final Color? edge;
+
+  static SurfaceStyle? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SurfaceStyle>();
+
+  @override
+  bool updateShouldNotify(SurfaceStyle oldWidget) =>
+      oldWidget.flat != flat || oldWidget.edge != edge;
+}
 
 /// A tinted glass treatment with an opaque fallback for accessibility.
 class GlassSurface extends StatelessWidget {
@@ -19,6 +42,27 @@ class GlassSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final style = SurfaceStyle.of(context);
+    if (style != null && style.flat) {
+      final light = tint.computeLuminance() > 0.5;
+      final r = BorderRadius.circular(math.min(radius, 14));
+      // Material (et non DecoratedBox) : les ListTile gardent leurs effets.
+      return Material(
+        color: tint.withValues(alpha: 1),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: r,
+          side: BorderSide(
+            color:
+                style.edge ??
+                (light
+                    ? Colors.black.withValues(alpha: .08)
+                    : Colors.white.withValues(alpha: .1)),
+          ),
+        ),
+        child: Padding(padding: padding, child: child),
+      );
+    }
     final media = MediaQuery.of(context);
     final platformDesign = PlatformDesign.current();
     final opaque = media.highContrast || media.disableAnimations;

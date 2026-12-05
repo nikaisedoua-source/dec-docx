@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dec_docx/docx_builder.dart';
 import 'package:dec_docx/main.dart';
+import 'package:dec_docx/page_preview.dart';
 import 'package:dec_docx/iphone_install_guide.dart';
 import 'package:dec_docx/sermon_reference.dart';
 import 'package:dec_docx/app_release_tools.dart';
@@ -317,8 +318,10 @@ void main() {
       expect(find.text('Corriger et générer').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
       for (final mode in [
-        'Édition · Papier éditorial',
-        'Nocturne · Studio sombre',
+        'Cabine · Sombre et reposant',
+        'Système · Suit l’appareil',
+        'Aura · Violet lumineux',
+        'Papier · Clair et sobre',
       ]) {
         await tester.tap(find.byTooltip('Changer de style'));
         await tester.pump();
@@ -331,6 +334,55 @@ void main() {
       }
     });
   }
+
+  testWidgets('shows the A4 preview beside the editor on wide screens', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1500, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const DocxGeneratorApp(skipStorageSetup: true));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(DocumentPreview), findsOneWidget);
+    expect(find.text('Aperçu de la page'), findsNothing);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Titre du chapitre'),
+      'KACOU 1 : Jésus parle à Matthieu',
+    );
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.hintText == AppStrings(AppLanguage.fr).inputHint,
+      ),
+      '1 Premier verset [Kc. 2 v 3]\n2 Deuxième verset\n',
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Page 1 sur 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('opens the page preview from a button on small screens', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(375, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const DocxGeneratorApp(skipStorageSetup: true));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(DocumentPreview), findsNothing);
+    await tester.tap(find.text('Aperçu de la page'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(DocumentPreview), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Fermer'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(DocumentPreview), findsNothing);
+  });
 
   testWidgets('preserves normal capitals in the chapter title', (tester) async {
     await tester.pumpWidget(const DocxGeneratorApp(skipStorageSetup: true));
