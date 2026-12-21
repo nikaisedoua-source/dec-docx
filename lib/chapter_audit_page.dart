@@ -741,6 +741,52 @@ class _ChapterAuditPageState extends State<ChapterAuditPage> {
                     ),
                   ),
                 ),
+              if (extra > 0)
+                Card(
+                  color: Theme.of(context).colorScheme.tertiaryContainer,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.add_circle_outline,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onTertiaryContainer,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Versets en supplément dans ${_selectedLanguage?.name ?? 'la traduction'}',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ),
+                            Chip(label: Text('$extra')),
+                          ],
+                        ),
+                        const Text(
+                          'Ces numéros apparaissent dans la traduction, mais pas dans le chapitre français correspondant. Vérifie le chapitre et la numérotation.',
+                        ),
+                        for (final r in _reports.where(
+                          (report) => report.extra.isNotEmpty,
+                        ))
+                          ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.add_circle_outline),
+                            title: Text('Kacou ${r.number}'),
+                            subtitle: Text(
+                              '${r.extra.length} verset(s) en supplément · numéro(s) : ${r.extra.join(', ')}',
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
               Card(
                 key: _detailsKey,
                 margin: const EdgeInsets.only(bottom: 8),
