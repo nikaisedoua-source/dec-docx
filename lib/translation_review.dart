@@ -221,8 +221,9 @@ class TranslationReviewService {
               : item['excerpt'] as String,
         );
       }
-      if (result.length != verses.length)
+      if (result.length != verses.length) {
         throw const FormatException('Versets manquants dans le résultat.');
+      }
       return result;
     } finally {
       if (owned) httpClient.close();
@@ -242,10 +243,11 @@ class TranslationReviewService {
           body: bytes,
         )
         .timeout(const Duration(minutes: 5));
-    if (response.statusCode != 200)
+    if (response.statusCode != 200) {
       throw http.ClientException(
         'Service audio : HTTP ${response.statusCode}.',
       );
+    }
     final data = jsonDecode(utf8.decode(response.bodyBytes));
     if (data is! Map ||
         data['text'] is! String ||

@@ -123,8 +123,9 @@ class _TranslationReviewPageState extends State<TranslationReviewPage> {
         locale: segments.first,
       );
       final paragraphs = result.content?.paragraphs;
-      if (paragraphs == null || paragraphs.isEmpty)
+      if (paragraphs == null || paragraphs.isEmpty) {
         throw const FormatException('Aucun verset trouvé.');
+      }
       if (!mounted) return;
       setState(() {
         _target.text = paragraphs.entries
@@ -133,11 +134,12 @@ class _TranslationReviewPageState extends State<TranslationReviewPage> {
         _status = 'Traduction chargée dans la copie de relecture.';
       });
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _status =
               'Import impossible. Tu peux coller le texte numéroté. $e',
         );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -193,17 +195,19 @@ class _TranslationReviewPageState extends State<TranslationReviewPage> {
           _status = '$completed / ${numbers.length} versets examinés.';
         });
       }
-      if (mounted)
+      if (mounted) {
         setState(
           () => _status =
               'Relecture terminée. Les propositions restent à valider par un traducteur.',
         );
+      }
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _status =
               'Relecture interrompue après $completed verset(s). Vérifie la configuration du service en ligne. $e',
         );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

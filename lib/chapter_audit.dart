@@ -130,8 +130,9 @@ List<int> parseChapterRange(String input) {
     final m = RegExp(
       r'^\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?\s*$',
     ).firstMatch(part);
-    if (m == null)
+    if (m == null) {
       throw const FormatException('Plage invalide. Exemple 1-181, 190.');
+    }
     final first = int.parse(m[1]!);
     final last = int.parse(m[2] ?? m[1]!);
     if (first < 1 || last > 999 || last < first) {

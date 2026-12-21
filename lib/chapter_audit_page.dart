@@ -204,12 +204,13 @@ class _ChapterAuditPageState extends State<ChapterAuditPage> {
         ),
       ),
     );
-    if (result != null && mounted)
+    if (result != null && mounted) {
       setState(() {
         _selection
           ..clear()
           ..addAll(result);
       });
+    }
   }
 
   TranslationReviewService get _reviewer => TranslationReviewService(
@@ -254,10 +255,11 @@ class _ChapterAuditPageState extends State<ChapterAuditPage> {
           previousFrench: _baseline[number],
           cancelled: () => _cancel || !mounted,
           progress: (done, total) {
-            if (mounted)
+            if (mounted) {
               setState(
                 () => _status = 'Chapitre $number · versets $done / $total',
               );
+            }
           },
         );
         if (!mounted) return;
@@ -287,13 +289,14 @@ class _ChapterAuditPageState extends State<ChapterAuditPage> {
       }
       if (mounted) setState(() => _done++);
     }
-    if (mounted)
+    if (mounted) {
       setState(() {
         _busy = false;
         _status = _cancel
             ? 'Contrôle arrêté. Rapport partiel disponible.'
             : 'Contrôle terminé.';
       });
+    }
   }
 
   @override
@@ -315,14 +318,16 @@ class _ChapterAuditPageState extends State<ChapterAuditPage> {
       final bytes = result.files.single.bytes;
       if (bytes == null) throw const FormatException('Fichier illisible.');
       final baseline = readAuditBaseline(utf8.decode(bytes));
-      if (baseline.isEmpty)
+      if (baseline.isEmpty) {
         throw const FormatException('Aucun chapitre français dans ce rapport.');
-      if (mounted)
+      }
+      if (mounted) {
         setState(() {
           _baseline = baseline;
           _baselineName = result.files.single.name;
           _status = 'Référence historique chargée.';
         });
+      }
     } catch (e) {
       if (mounted) setState(() => _status = 'Import impossible : $e');
     }
@@ -344,10 +349,12 @@ class _ChapterAuditPageState extends State<ChapterAuditPage> {
         allowedExtensions: ['json'],
         bytes: Uint8List.fromList(bytes),
       );
-      if (!kIsWeb && path != null)
+      if (!kIsWeb && path != null) {
         await File(path).writeAsBytes(bytes, flush: true);
-      if (mounted && path != null)
+      }
+      if (mounted && path != null) {
         setState(() => _status = 'Rapport enregistré.');
+      }
     } catch (e) {
       if (mounted) setState(() => _status = 'Export impossible : $e');
     }
@@ -361,9 +368,10 @@ class _ChapterAuditPageState extends State<ChapterAuditPage> {
         withData: true,
       );
       if (result == null) return;
-      if (result.files.single.bytes == null)
+      if (result.files.single.bytes == null) {
         throw const FormatException('Audio illisible.');
-      if (mounted)
+      }
+      if (mounted) {
         setState(() {
           _audio = result.files.single;
           _transcript = null;
@@ -371,6 +379,7 @@ class _ChapterAuditPageState extends State<ChapterAuditPage> {
           _audioStatus =
               'Audio sélectionné. Choisis le chapitre correspondant.';
         });
+      }
     } catch (e) {
       if (mounted) setState(() => _audioStatus = 'Sélection impossible : $e');
     }
@@ -382,8 +391,9 @@ class _ChapterAuditPageState extends State<ChapterAuditPage> {
         .firstOrNull;
     if (_audio?.bytes == null ||
         chapter == null ||
-        !RegExp(r'^[a-z]{2,3}$').hasMatch(_audioLanguage.text.trim()))
+        !RegExp(r'^[a-z]{2,3}$').hasMatch(_audioLanguage.text.trim())) {
       return;
+    }
     setState(() {
       _busy = true;
       _audioStatus = 'Transcription en ligne en cours…';
@@ -398,19 +408,21 @@ class _ChapterAuditPageState extends State<ChapterAuditPage> {
       final keys = chapter.target.keys.toList()..sort();
       final expected = keys.map((n) => chapter.target[n]!).join(' ');
       final score = audioTextSimilarity(expected, transcript);
-      if (mounted)
+      if (mounted) {
         setState(() {
           _transcript = transcript;
           _audioScore = score;
           _audioStatus =
               'Comparaison indicative terminée. Une écoute reste nécessaire.';
         });
+      }
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _audioStatus =
               'Transcription impossible. Vérifie le service de relecture en ligne. $e',
         );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -869,8 +881,9 @@ class _ChapterAuditPageState extends State<ChapterAuditPage> {
         r.titleMismatch ||
         r.missing.isNotEmpty ||
         r.extra.isNotEmpty ||
-        r.flagged.isNotEmpty)
+        r.flagged.isNotEmpty) {
       return 'À vérifier';
+    }
     if (r.changed.isNotEmpty) return 'Français modifié';
     if (!r.reviewComplete || !r.titleVerified) return 'Vérification partielle';
     return r.hasBaseline

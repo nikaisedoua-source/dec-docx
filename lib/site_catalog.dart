@@ -62,8 +62,9 @@ class SiteCatalog {
         failure = e;
         response = null;
       }
-      if (attempt < 2)
+      if (attempt < 2) {
         await Future<void>.delayed(Duration(milliseconds: 500 * (attempt + 1)));
+      }
     }
     if (response == null || response.statusCode != 200) {
       throw FormatException(
@@ -71,8 +72,9 @@ class SiteCatalog {
       );
     }
     final data = jsonDecode(utf8.decode(response.bodyBytes));
-    if (data is! Map<String, dynamic>)
+    if (data is! Map<String, dynamic>) {
       throw const FormatException('Réponse du site invalide.');
+    }
     return data;
   }
 
@@ -95,8 +97,9 @@ class SiteCatalog {
       result.addAll(items.cast<Map<String, dynamic>>());
       final last = meta['last_page'] as int;
       if (page >= last) break;
-      if (++page > 100)
+      if (++page > 100) {
         throw const FormatException('Trop de pages dans le catalogue.');
+      }
     }
     return result;
   }
@@ -132,8 +135,9 @@ class SiteCatalog {
       final number = item['number'];
       final id = item['id'];
       if (number is int && number > 0 && id is int && id > 0) {
-        if (found.containsKey(number))
+        if (found.containsKey(number)) {
           throw FormatException('Chapitre répété sur le site : $number.');
+        }
         ids[number] = id;
         found[number] = SiteChapterLink(
           number,
@@ -146,14 +150,16 @@ class SiteCatalog {
   }
 
   Future<SiteChapter> chapter(String locale, int number) async {
-    if (!_validCode(locale) || number < 1)
+    if (!_validCode(locale) || number < 1) {
       throw const FormatException('Chapitre invalide.');
+    }
     // The site's URL uses its internal ID, which can differ from the
     // displayed chapter number and differs between language catalogs.
     if (!_ids.containsKey(locale)) await chapters(locale);
     final id = _ids[locale]?[number];
-    if (id == null)
+    if (id == null) {
       throw FormatException('Chapitre $number absent du catalogue.');
+    }
     final data = await _get('$locale/sermons/$id');
     if (data['number'] != number || data['verses'] is! List) {
       throw const FormatException(
@@ -161,8 +167,9 @@ class SiteCatalog {
       );
     }
     final parsed = parseSiteVerses(data['verses'] as List);
-    if (parsed.verses.isEmpty)
+    if (parsed.verses.isEmpty) {
       throw const FormatException('Chapitre sans versets.');
+    }
     return SiteChapter(
       number: number,
       chapter: data['chapter']?.toString() ?? '',
