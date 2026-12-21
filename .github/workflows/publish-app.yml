@@ -31,7 +31,7 @@ jobs:
       - run: python3 tool/prepare_release_assets.py
       - run: flutter pub get
       - run: flutter analyze
-      - run: flutter test test/widget_test.dart test/cloud_storage_test.dart test/verse_editor_test.dart test/french_consistency_test.dart test/draft_session_test.dart test/localized_issues_test.dart
+      - run: flutter test test/widget_test.dart test/cloud_storage_test.dart test/verse_editor_test.dart test/french_consistency_test.dart test/draft_session_test.dart test/localized_issues_test.dart test/chapter_audit_test.dart test/translation_review_test.dart test/translation_signals_test.dart
       - run: node --test test/cloud_storage_web_test.mjs test/app_bootstrap_test.mjs
       - run: flutter build web --release --base-href /dec-docx/
       - run: python3 tool/version_web_assets.py build/web

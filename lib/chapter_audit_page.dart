@@ -282,6 +282,7 @@ class _ChapterAuditPageState extends State<ChapterAuditPage> {
               findings: {},
               changed: [],
               hasBaseline: _baseline.containsKey(number),
+              hasTranslation: false,
               error: '$e',
             ),
           ),
@@ -441,6 +442,9 @@ class _ChapterAuditPageState extends State<ChapterAuditPage> {
           sum + r.signals.values.fold<int>(0, (n, list) => n + list.length),
     );
     final common = _reports.fold<int>(0, (sum, r) => sum + r.common);
+    final untranslated = _reports
+        .where((r) => !r.hasTranslation && r.error == null)
+        .length;
     return Scaffold(
       appBar: AppBar(title: const Text('Contrôle des chapitres')),
       body: SafeArea(
@@ -568,6 +572,11 @@ class _ChapterAuditPageState extends State<ChapterAuditPage> {
                         runSpacing: 8,
                         children: [
                           _SummaryMetric(
+                            label: 'Chapitres non traduits',
+                            value: '$untranslated',
+                            icon: Icons.menu_book_outlined,
+                          ),
+                          _SummaryMetric(
                             label: 'Versets manquants',
                             value: '$missing',
                             icon: Icons.remove_circle_outline,
@@ -639,6 +648,53 @@ class _ChapterAuditPageState extends State<ChapterAuditPage> {
                   ),
                 ),
               ),
+              if (untranslated > 0)
+                Card(
+                  color: Theme.of(context).colorScheme.secondaryContainer,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.menu_book_outlined,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSecondaryContainer,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Chapitres non traduits dans ${_selectedLanguage?.name ?? 'la langue choisie'}',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ),
+                            Chip(label: Text('$untranslated')),
+                          ],
+                        ),
+                        const Text(
+                          'Aucun texte traduit n’a été trouvé pour ces chapitres. Ils ne sont pas comptés comme des versets manquants.',
+                        ),
+                        for (final r in _reports.where(
+                          (report) =>
+                              !report.hasTranslation && report.error == null,
+                        ))
+                          ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.menu_book_outlined),
+                            title: Text('Kacou ${r.number}'),
+                            subtitle: Text(
+                              '${r.french.length} versets français · aucune traduction trouvée',
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
               if (missing > 0)
                 Card(
                   color: Theme.of(context).colorScheme.errorContainer,
@@ -705,6 +761,7 @@ class _ChapterAuditPageState extends State<ChapterAuditPage> {
                 (r) =>
                     !_issuesOnly ||
                     r.error != null ||
+                    !r.hasTranslation ||
                     r.hasDuplicates ||
                     r.hasEmbedded ||
                     r.signals.isNotEmpty ||
@@ -718,11 +775,17 @@ class _ChapterAuditPageState extends State<ChapterAuditPage> {
                   child: ExpansionTile(
                     initiallyExpanded: _reports.length == 1,
                     title: Text('Kacou ${r.number} · ${_label(r)}'),
-                    subtitle: Text(
-                      r.error ??
-                          '${r.common} versets rapprochés · ${r.signals.values.fold<int>(0, (n, list) => n + list.length)} signaux automatiques · ${r.flagged.length} écarts IA',
-                    ),
+                    subtitle: Text(_chapterSubtitle(r)),
                     children: [
+                      if (!r.hasTranslation && r.error == null)
+                        const ListTile(
+                          dense: true,
+                          leading: Icon(Icons.menu_book_outlined),
+                          title: Text('Chapitre non traduit'),
+                          subtitle: Text(
+                            'Le chapitre français est disponible, mais aucun chapitre traduit n’a été trouvé dans la langue choisie.',
+                          ),
+                        ),
                       if (r.french.isNotEmpty)
                         TextButton.icon(
                           onPressed: () => Navigator.of(context).push(
@@ -876,6 +939,7 @@ class _ChapterAuditPageState extends State<ChapterAuditPage> {
 
   String _label(ChapterAudit r) {
     if (r.error != null) return 'Contrôle incomplet';
+    if (!r.hasTranslation) return 'Non traduit';
     if (r.hasDuplicates ||
         r.hasEmbedded ||
         r.titleMismatch ||
@@ -889,6 +953,18 @@ class _ChapterAuditPageState extends State<ChapterAuditPage> {
     return r.hasBaseline
         ? 'Aucun écart détecté'
         : 'Aucun écart détecté · historique inconnu';
+  }
+
+  String _chapterSubtitle(ChapterAudit r) {
+    if (r.error != null) return r.error!;
+    if (!r.hasTranslation) {
+      return 'Aucune traduction trouvée · ${r.french.length} versets français de référence';
+    }
+    final signals = r.signals.values.fold<int>(
+      0,
+      (total, list) => total + list.length,
+    );
+    return '${r.common} versets rapprochés · $signals signaux automatiques · ${r.flagged.length} écarts IA';
   }
 }
 

@@ -16,6 +16,7 @@ class ChapterAudit {
     required this.findings,
     required this.changed,
     required this.hasBaseline,
+    this.hasTranslation = true,
     this.error,
     this.duplicateFrench = const {},
     this.duplicateTarget = const {},
@@ -33,6 +34,9 @@ class ChapterAudit {
   final Map<int, TranslationFinding> findings;
   final List<int> changed;
   final bool hasBaseline;
+
+  /// False when the selected language has no chapter text to compare.
+  final bool hasTranslation;
   final String? error;
   final Map<int, List<String>> duplicateFrench;
   final Map<int, List<String>> duplicateTarget;
@@ -44,8 +48,9 @@ class ChapterAudit {
   bool get hasDuplicates =>
       duplicateFrench.isNotEmpty || duplicateTarget.isNotEmpty;
 
-  List<int> get missing =>
-      french.keys.where((n) => !target.containsKey(n)).toList()..sort();
+  List<int> get missing => hasTranslation
+      ? (french.keys.where((n) => !target.containsKey(n)).toList()..sort())
+      : const [];
   List<int> get extra =>
       target.keys.where((n) => !french.containsKey(n)).toList()..sort();
   List<int> get flagged =>
@@ -93,6 +98,7 @@ class ChapterAudit {
       (k, v) => MapEntry('$k', v.map((s) => s.toJson()).toList()),
     ),
     'hasBaseline': hasBaseline,
+    'hasTranslation': hasTranslation,
     'error': error,
     'findings': findings.map(
       (k, v) => MapEntry('$k', {
@@ -231,6 +237,7 @@ class ChapterAuditService {
           ? []
           : changedFrenchVerses(previousFrench, french),
       hasBaseline: previousFrench != null,
+      hasTranslation: tr != null && target.isNotEmpty,
       error: error,
     );
   }
