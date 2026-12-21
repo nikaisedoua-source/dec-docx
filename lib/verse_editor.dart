@@ -234,9 +234,8 @@ class _VerseEditorState extends State<VerseEditor> {
     List<String> issues,
   ) {
     final selectable = canSelect(verse, source);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final normal = dark ? const Color(0xFFD9A066) : const Color(0xFF8B4513);
-    final errorColor = dark ? const Color(0xFFFF7A70) : const Color(0xFFB91C1C);
+    const normal = Color(0xFF8B4513);
+    const errorColor = Color(0xFFB91C1C);
     final color = issues.isEmpty ? normal : errorColor;
     final display = verse
         .textIn(source)
@@ -249,9 +248,7 @@ class _VerseEditorState extends State<VerseEditor> {
       margin: const EdgeInsets.only(bottom: 16),
       constraints: const BoxConstraints(minHeight: 120),
       decoration: BoxDecoration(
-        color: issues.isEmpty
-            ? (dark ? const Color(0xFF1C1C1A) : Colors.white)
-            : (dark ? const Color(0xFF331C1A) : const Color(0xFFFFF7F7)),
+        color: issues.isEmpty ? Colors.white : const Color(0xFFFFF7F7),
         border: Border.all(color: color, width: 1.3),
         borderRadius: BorderRadius.circular(16),
         boxShadow: const [
@@ -275,9 +272,7 @@ class _VerseEditorState extends State<VerseEditor> {
                   key: ValueKey('verse-text-${verse.start}'),
                   style: TextStyle(
                     color: issues.isEmpty
-                        ? (dark
-                              ? const Color(0xFFEFEDE6)
-                              : const Color(0xFF171717))
+                        ? const Color(0xFF171717)
                         : errorColor,
                     fontSize: MediaQuery.sizeOf(context).width < 600 ? 15 : 17,
                     height: 1.65,
@@ -288,7 +283,7 @@ class _VerseEditorState extends State<VerseEditor> {
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
                       issue,
-                      style: TextStyle(color: errorColor, fontSize: 13),
+                      style: const TextStyle(color: errorColor, fontSize: 13),
                     ),
                   ),
                 if (!selectable)
@@ -301,10 +296,8 @@ class _VerseEditorState extends State<VerseEditor> {
                         'Varios versículos en una línea: edita el texto de arriba.',
                         'Vários versículos na mesma linha: edite o texto acima.',
                       ),
-                      style: TextStyle(
-                        color: dark
-                            ? const Color(0xFFA3A094)
-                            : const Color(0xFF595959),
+                      style: const TextStyle(
+                        color: Color(0xFF595959),
                         fontSize: 13,
                       ),
                     ),

@@ -68,6 +68,9 @@ flutter:
   uses-material-design: true
 
   fonts:
+    - family: NotoSansCJKSC
+      fonts:
+        - asset: assets/fonts/NotoSansCJKsc-Regular.otf
     - family: Inter
       fonts:
         - asset: assets/fonts/Inter-Variable.ttf

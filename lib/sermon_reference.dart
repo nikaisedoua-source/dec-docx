@@ -73,7 +73,10 @@ class SermonReferenceService {
       paragraphCount: count,
       url: url,
       similarChapters: parseSimilarChapters(content),
-      content: parseReferenceContent(content),
+      content: parseReferenceContent(
+        content,
+        allowNonSequential: locale != 'fr-fr',
+      ),
     );
   }
 
@@ -156,7 +159,10 @@ class SermonReferenceService {
 
   /// Parse JSON-LD from the original site, with a rendered/Markdown fallback.
   /// Dates in prose are never interpreted as subtitle dates.
-  static FrenchReferenceContent parseReferenceContent(String source) {
+  static FrenchReferenceContent parseReferenceContent(
+    String source, {
+    bool allowNonSequential = false,
+  }) {
     String? title;
     String? subtitle;
     String? body;
@@ -224,7 +230,8 @@ class SermonReferenceService {
       if (m != null) {
         final number = int.parse(m[1] ?? m[2] ?? m[3]!);
         // A complete, sequential map is required before comparisons run.
-        if (number == previous + 1) {
+        if (number == previous + 1 ||
+            (allowNonSequential && number > previous)) {
           previous = number;
           inChapter = true;
           paragraphs[number] = m[4]!;

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:archive/archive.dart' show Deflate;
 import 'package:file_picker/file_picker.dart';
@@ -21,10 +20,11 @@ import 'cloud/cloud_panel.dart';
 import 'cloud/cloud_storage.dart';
 import 'cloud/storage_gate.dart';
 import 'office_bridge.dart';
-import 'page_preview.dart';
 import 'pdf_web_stub.dart' if (dart.library.js_interop) 'pdf_web.dart';
 import 'ai_assistant.dart';
 import 'sermon_reference.dart';
+import 'translation_review_page.dart';
+import 'chapter_audit_page.dart';
 import 'french_consistency.dart';
 import 'localized_issues.dart';
 import 'verse_editor.dart';
@@ -38,38 +38,21 @@ import 'drafts/draft_repository.dart';
 import 'platform_design.dart';
 
 enum DesignMode {
+  aura,
   edition,
-  nocturne,
-  system,
-  aura;
+  nocturne;
 
   String get label => switch (this) {
-    DesignMode.edition => 'Papier',
-    DesignMode.nocturne => 'Cabine',
-    DesignMode.system => 'Système',
     DesignMode.aura => 'Aura',
+    DesignMode.edition => 'Édition',
+    DesignMode.nocturne => 'Nocturne',
   };
 
   String get description => switch (this) {
-    DesignMode.edition => 'Clair et sobre',
-    DesignMode.nocturne => 'Sombre et reposant',
-    DesignMode.system => 'Suit l’appareil',
     DesignMode.aura => 'Violet lumineux',
+    DesignMode.edition => 'Papier éditorial',
+    DesignMode.nocturne => 'Studio sombre',
   };
-
-  /// Mode réellement affiché : « Système » suit la luminosité de l'appareil.
-  DesignMode resolve(Brightness platformBrightness) => this == DesignMode.system
-      ? (platformBrightness == Brightness.dark
-            ? DesignMode.nocturne
-            : DesignMode.edition)
-      : this;
-
-  static DesignMode? fromName(String? name) {
-    for (final mode in DesignMode.values) {
-      if (mode.name == name) return mode;
-    }
-    return null;
-  }
 }
 
 class DesignPalette {
@@ -85,14 +68,6 @@ class DesignPalette {
     required this.mutedText,
     required this.input,
     required this.border,
-    required this.line,
-    required this.isDark,
-    this.ok = const Color(0xFF1E7A4C),
-    this.okSoft = const Color(0xFFE5F3EA),
-    this.warn = const Color(0xFF9A5B00),
-    this.warnSoft = const Color(0xFFFBF1DE),
-    this.bad = const Color(0xFFC0322B),
-    this.badSoft = const Color(0xFFFBE9E7),
   });
 
   final Color background;
@@ -107,28 +82,17 @@ class DesignPalette {
   final Color input;
   final Color border;
 
-  /// Filet discret des cartes (plus léger que [border], réservé aux champs).
-  final Color line;
-  final bool isDark;
-  final Color ok;
-  final Color okSoft;
-  final Color warn;
-  final Color warnSoft;
-  final Color bad;
-  final Color badSoft;
-
   Color get inputText =>
-      input.computeLuminance() > 0.5 ? const Color(0xFF1C1B18) : text;
+      input.computeLuminance() > 0.5 ? const Color(0xFF20243A) : text;
 
   Color get inputHint => input.computeLuminance() > 0.5
-      ? const Color(0xFF6B6860)
-      : const Color(0xFFA3A094);
+      ? const Color(0xFF606578)
+      : const Color(0xFFBDB2CB);
 
   static DesignPalette forMode(
     DesignMode mode, {
     required PlatformDesign platformDesign,
-    Brightness platformBrightness = Brightness.light,
-  }) => switch (mode.resolve(platformBrightness)) {
+  }) => switch (mode) {
     DesignMode.aura => const DesignPalette(
       background: Color(0xFF26005E),
       backgroundSecondary: Color(0xFF8A087D),
@@ -136,50 +100,41 @@ class DesignPalette {
       surfaceStrong: Color(0xFF4B176F),
       accent: Color(0xFFE13DE7),
       accentSecondary: Color(0xFF7A35E8),
-      // Texte sombre sur le rose : contraste 6 : 1 (le blanc n'atteignait pas 3 : 1).
-      accentText: Color(0xFF1E0040),
+      accentText: Colors.white,
       text: Colors.white,
       mutedText: Color(0xFFD7C4E7),
       input: Color(0xFFF9F8FC),
       border: Color(0x44FFFFFF),
-      line: Color(0x33FFFFFF),
-      isDark: true,
+    ),
+    DesignMode.edition => DesignPalette(
+      background: Color(0xFFF1F3F6),
+      backgroundSecondary: Color(0xFFE9EDF2),
+      surface: Color(0xFFF7F8FA),
+      surfaceStrong: Color(0xFFFFFFFF),
+      accent: platformDesign.accent,
+      accentSecondary: Color.lerp(
+        platformDesign.accent,
+        const Color(0xFF8A97A8),
+        .45,
+      )!,
+      accentText: Colors.white,
+      text: Color(0xFF222833),
+      mutedText: Color(0xFF606B78),
+      input: Color(0xFFFFFFFF),
+      border: Color(0xFFD9E0E8),
     ),
     DesignMode.nocturne => const DesignPalette(
-      background: Color(0xFF141412),
-      backgroundSecondary: Color(0xFF0F0F0E),
-      surface: Color(0xFF1C1C1A),
-      surfaceStrong: Color(0xFF1C1C1A),
-      accent: Color(0xFFB79CFF),
+      background: Color(0xFF110D17),
+      backgroundSecondary: Color(0xFF362249),
+      surface: Color(0xE61B1721),
+      surfaceStrong: Color(0xFF241C2E),
+      accent: Color(0xFFC2A0FF),
       accentSecondary: Color(0xFF8B6BD0),
-      accentText: Color(0xFF141412),
-      text: Color(0xFFEFEDE6),
-      mutedText: Color(0xFFA3A094),
-      input: Color(0xFF161614),
-      border: Color(0xFF3E3C37),
-      line: Color(0xFF2E2D29),
-      isDark: true,
-      ok: Color(0xFF5BC98B),
-      okSoft: Color(0xFF18291F),
-      warn: Color(0xFFE8B34B),
-      warnSoft: Color(0xFF2E2617),
-      bad: Color(0xFFFF7A70),
-      badSoft: Color(0xFF331C1A),
-    ),
-    _ => const DesignPalette(
-      background: Color(0xFFF6F5F1),
-      backgroundSecondary: Color(0xFFEFEDE7),
-      surface: Color(0xFFFFFFFF),
-      surfaceStrong: Color(0xFFFFFFFF),
-      accent: Color(0xFF6D28D9),
-      accentSecondary: Color(0xFF5B21B6),
-      accentText: Colors.white,
-      text: Color(0xFF1C1B18),
-      mutedText: Color(0xFF6B6860),
-      input: Color(0xFFFFFFFF),
-      border: Color(0xFFCFCBC0),
-      line: Color(0xFFE3E0D8),
-      isDark: false,
+      accentText: Color(0xFF241235),
+      text: Color(0xFFF1EAF8),
+      mutedText: Color(0xFFB6A9C2),
+      input: Color(0xFF211C29),
+      border: Color(0x66352B40),
     ),
   };
 }
@@ -982,27 +937,6 @@ class AppStrings {
     'Genera un Word para activar la copia de seguridad.',
     'Gere um Word para ativar o backup.',
   );
-  String get previewTitle => _text(
-    'Aperçu de la page',
-    'Page preview',
-    'Vista previa de la página',
-    'Pré-visualização da página',
-  );
-  String get previewShort =>
-      _text('Aperçu', 'Preview', 'Vista previa', 'Prévia');
-  String get previewEmpty => _text(
-    'L’aperçu du Word apparaîtra ici dès que vous saisirez le titre ou le texte.',
-    'The Word preview appears here as soon as you type the title or text.',
-    'La vista previa de Word aparecerá aquí en cuanto escribas el título o el texto.',
-    'A prévia do Word aparecerá aqui assim que você digitar o título ou o texto.',
-  );
-  String previewPage(int page, int count) => _text(
-    'Page $page sur $count',
-    'Page $page of $count',
-    'Página $page de $count',
-    'Página $page de $count',
-  );
-  String get close => _text('Fermer', 'Close', 'Cerrar', 'Fechar');
   String get changeStyle => _text(
     'Changer de style',
     'Change style',
@@ -1010,35 +944,33 @@ class AppStrings {
     'Alterar estilo',
   );
   String designLabel(DesignMode mode) => switch (mode) {
-    DesignMode.edition => _text('Papier', 'Paper', 'Papel', 'Papel'),
-    DesignMode.nocturne => _text('Cabine', 'Booth', 'Cabina', 'Cabine'),
-    DesignMode.system => _text('Système', 'System', 'Sistema', 'Sistema'),
     DesignMode.aura => 'Aura',
+    DesignMode.edition => _text(
+      'Édition',
+      'Editorial',
+      'Editorial',
+      'Editorial',
+    ),
+    DesignMode.nocturne => _text('Nocturne', 'Night', 'Nocturno', 'Noturno'),
   };
   String designDescription(DesignMode mode) => switch (mode) {
-    DesignMode.edition => _text(
-      'Clair et sobre',
-      'Light and plain',
-      'Claro y sobrio',
-      'Claro e sóbrio',
-    ),
-    DesignMode.nocturne => _text(
-      'Sombre et reposant',
-      'Dark and restful',
-      'Oscuro y descansado',
-      'Escuro e repousante',
-    ),
-    DesignMode.system => _text(
-      'Suit l’appareil',
-      'Follows the device',
-      'Sigue el dispositivo',
-      'Segue o dispositivo',
-    ),
     DesignMode.aura => _text(
       'Violet lumineux',
       'Luminous violet',
       'Violeta luminoso',
       'Violeta luminoso',
+    ),
+    DesignMode.edition => _text(
+      'Papier éditorial',
+      'Editorial paper',
+      'Papel editorial',
+      'Papel editorial',
+    ),
+    DesignMode.nocturne => _text(
+      'Studio sombre',
+      'Dark studio',
+      'Estudio oscuro',
+      'Estúdio escuro',
     ),
   };
   String error(Object error) => _text(
@@ -1073,65 +1005,23 @@ class DocxGeneratorApp extends StatefulWidget {
   State<DocxGeneratorApp> createState() => _DocxGeneratorAppState();
 }
 
-class _DocxGeneratorAppState extends State<DocxGeneratorApp>
-    with WidgetsBindingObserver {
+class _DocxGeneratorAppState extends State<DocxGeneratorApp> {
   late AppLanguage _language;
-  DesignMode _designMode = DesignMode.edition;
-  late Brightness _platformBrightness;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    final dispatcher = WidgetsBinding.instance.platformDispatcher;
-    _platformBrightness = dispatcher.platformBrightness;
-    final systemLanguage = dispatcher.locale.languageCode;
+    final systemLanguage =
+        WidgetsBinding.instance.platformDispatcher.locale.languageCode;
     _language = AppLanguage.values.firstWhere(
       (language) => language.name == systemLanguage,
       orElse: () => AppLanguage.en,
     );
-    if (!widget.skipStorageSetup) {
-      unawaited(
-        readPreference('style').then((saved) {
-          final mode = DesignMode.fromName(saved);
-          if (mounted && mode != null) setState(() => _designMode = mode);
-        }),
-      );
-    }
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangePlatformBrightness() {
-    final brightness =
-        WidgetsBinding.instance.platformDispatcher.platformBrightness;
-    if (brightness != _platformBrightness) {
-      setState(() => _platformBrightness = brightness);
-    }
-  }
-
-  void _setDesignMode(DesignMode mode) {
-    setState(() => _designMode = mode);
-    if (!widget.skipStorageSetup) {
-      unawaited(writePreference('style', mode.name));
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     final platformDesign = PlatformDesign.current();
-    final palette = DesignPalette.forMode(
-      _designMode,
-      platformDesign: platformDesign,
-      platformBrightness: _platformBrightness,
-    );
-    final brightness = palette.isDark ? Brightness.dark : Brightness.light;
-    final flat = _designMode.resolve(_platformBrightness) != DesignMode.aura;
     return MaterialApp(
       title: _appName,
       locale: Locale(_language.name),
@@ -1143,22 +1033,95 @@ class _DocxGeneratorAppState extends State<DocxGeneratorApp>
       ],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
-      themeMode: palette.isDark ? ThemeMode.dark : ThemeMode.light,
-      builder: (context, child) => SurfaceStyle(
-        flat: flat,
-        edge: palette.line,
-        child: child ?? const SizedBox.shrink(),
+      themeMode: ThemeMode.light,
+      theme: ThemeData(
+        platform: platformDesign.platform,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: platformDesign.accent,
+          brightness: Brightness.light,
+          surface: Colors.white,
+        ),
+        useMaterial3: true,
+        scaffoldBackgroundColor: const Color(0xFFF1F3F6),
+        fontFamily: platformDesign.fontFamily,
+        fontFamilyFallback: const [
+          'NotoSansCJKSC',
+          'Inter',
+          'Arial',
+          'sans-serif',
+        ],
+        typography: Typography.material2021(platform: platformDesign.platform),
+        visualDensity: platformDesign.isDesktop
+            ? VisualDensity.compact
+            : VisualDensity.standard,
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFFF1F3F6),
+          foregroundColor: Color(0xFF20243A),
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 1,
+          centerTitle: false,
+        ),
+        cardTheme: CardThemeData(
+          color: Colors.white,
+          elevation: 0,
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(platformDesign.surfaceRadius),
+            side: const BorderSide(color: Color(0xFFE7E9F2)),
+          ),
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: const Color(0xFFF7F8FC),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 14,
+          ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(platformDesign.controlRadius),
+            borderSide: const BorderSide(color: Color(0xFFE2E5EF)),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(platformDesign.controlRadius),
+            borderSide: const BorderSide(color: Color(0xFFE2E5EF)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(platformDesign.controlRadius),
+            borderSide: BorderSide(color: platformDesign.accent, width: 2),
+          ),
+          helperStyle: const TextStyle(color: Color(0xFF74798D), height: 1.35),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            minimumSize: Size(0, platformDesign.isDesktop ? 42 : 50),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(platformDesign.buttonRadius),
+            ),
+            textStyle: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: platformDesign.accent,
+            minimumSize: Size(0, platformDesign.isDesktop ? 42 : 50),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(platformDesign.buttonRadius),
+            ),
+            side: const BorderSide(color: Color(0xFFD9E0E8)),
+            textStyle: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ),
       ),
-      theme: _appTheme(platformDesign, palette, brightness),
-      darkTheme: _appTheme(platformDesign, palette, brightness),
       home: widget.skipStorageSetup
           ? GeneratorPage(
               draftsEnabled: false,
               initialLanguage: _language,
               onLanguageChanged: (language) =>
                   setState(() => _language = language),
-              designMode: _designMode,
-              onDesignModeChanged: _setDesignMode,
             )
           : StorageGate(
               locale: _language.name,
@@ -1166,120 +1129,8 @@ class _DocxGeneratorAppState extends State<DocxGeneratorApp>
                 initialLanguage: _language,
                 onLanguageChanged: (language) =>
                     setState(() => _language = language),
-                designMode: _designMode,
-                onDesignModeChanged: _setDesignMode,
               ),
             ),
-    );
-  }
-
-  ThemeData _appTheme(
-    PlatformDesign platformDesign,
-    DesignPalette palette,
-    Brightness brightness,
-  ) {
-    final scheme =
-        ColorScheme.fromSeed(
-          seedColor: palette.accent,
-          brightness: brightness,
-        ).copyWith(
-          primary: palette.accent,
-          onPrimary: palette.accentText,
-          surface: palette.surfaceStrong,
-          onSurface: palette.text,
-          onSurfaceVariant: palette.mutedText,
-          outline: palette.border,
-          outlineVariant: palette.line,
-          error: palette.bad,
-        );
-    return ThemeData(
-      platform: platformDesign.platform,
-      brightness: brightness,
-      colorScheme: scheme,
-      useMaterial3: true,
-      scaffoldBackgroundColor: palette.background,
-      canvasColor: palette.surfaceStrong,
-      dialogTheme: DialogThemeData(
-        backgroundColor: palette.surfaceStrong,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: palette.line),
-        ),
-      ),
-      popupMenuTheme: PopupMenuThemeData(
-        color: palette.surfaceStrong,
-        surfaceTintColor: Colors.transparent,
-      ),
-      fontFamily: platformDesign.fontFamily,
-      fontFamilyFallback: const ['Inter', 'Arial', 'sans-serif'],
-      typography: Typography.material2021(platform: platformDesign.platform),
-      visualDensity: platformDesign.isDesktop
-          ? VisualDensity.compact
-          : VisualDensity.standard,
-      appBarTheme: AppBarTheme(
-        backgroundColor: palette.background,
-        foregroundColor: palette.text,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 1,
-        centerTitle: false,
-      ),
-      cardTheme: CardThemeData(
-        color: palette.surfaceStrong,
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: palette.line),
-        ),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: palette.input,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 14,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(platformDesign.controlRadius),
-          borderSide: BorderSide(color: palette.border),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(platformDesign.controlRadius),
-          borderSide: BorderSide(color: palette.border),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(platformDesign.controlRadius),
-          borderSide: BorderSide(color: palette.accent, width: 2),
-        ),
-        helperStyle: TextStyle(color: palette.mutedText, height: 1.35),
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: palette.accent,
-          foregroundColor: palette.accentText,
-          minimumSize: Size(0, platformDesign.isDesktop ? 42 : 50),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(platformDesign.buttonRadius),
-          ),
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: palette.text,
-          minimumSize: Size(0, platformDesign.isDesktop ? 42 : 50),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(platformDesign.buttonRadius),
-          ),
-          side: BorderSide(color: palette.border),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-      ),
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: palette.accent),
-      ),
     );
   }
 }
@@ -1310,15 +1161,11 @@ class GeneratorPage extends StatefulWidget {
     this.draftRepository,
     this.initialLanguage,
     this.onLanguageChanged,
-    this.designMode,
-    this.onDesignModeChanged,
   });
   final bool draftsEnabled;
   final DraftRepository? draftRepository;
   final AppLanguage? initialLanguage;
   final ValueChanged<AppLanguage>? onLanguageChanged;
-  final DesignMode? designMode;
-  final ValueChanged<DesignMode>? onDesignModeChanged;
 
   @override
   State<GeneratorPage> createState() => _GeneratorPageState();
@@ -1336,24 +1183,13 @@ class _GeneratorPageState extends State<GeneratorPage>
   final _fileNameController = TextEditingController(text: 'document_genere');
   final _documentLanguageController = TextEditingController();
   final _personNameController = TextEditingController();
-  final _previewTick = ValueNotifier<int>(0);
-  Timer? _previewTimer;
-  int? _previewKey;
-  List<ParsedDocument>? _previewDocuments;
-  final _titleFocus = FocusNode(debugLabel: 'titre');
-  final _subtitleFocus = FocusNode(debugLabel: 'sous-titre');
-  final _manualTextFocus = FocusNode(debugLabel: 'texte');
   final _referenceService = const SermonReferenceService();
   final _aiAssistant = const LocalAiAssistant();
   final _officeBridge = OfficeBridge();
   final List<DocumentSource> _fileSources = [];
   final List<TextEditingController> _fileSourceControllers = [];
   AppLanguage _language = AppLanguage.fr;
-  DesignMode _localDesignMode = DesignMode.edition;
-  DesignMode get _designMode => widget.designMode ?? _localDesignMode;
-  bool get _auraMode =>
-      _designMode.resolve(MediaQuery.platformBrightnessOf(context)) ==
-      DesignMode.aura;
+  DesignMode _designMode = DesignMode.edition;
   bool _isGenerating = false;
   bool _officeSelectionImported = false;
   bool _isDownloading = false;
@@ -1373,26 +1209,7 @@ class _GeneratorPageState extends State<GeneratorPage>
   DesignPalette get _palette => DesignPalette.forMode(
     _designMode,
     platformDesign: PlatformDesign.current(),
-    platformBrightness: MediaQuery.platformBrightnessOf(context),
   );
-
-  void _changeDesignMode(DesignMode mode) {
-    if (widget.onDesignModeChanged != null) {
-      widget.onDesignModeChanged!(mode);
-    } else {
-      setState(() => _localDesignMode = mode);
-    }
-  }
-
-  /// Le fond animé n'existe qu'en Aura : ailleurs, aucune animation permanente.
-  void _syncAmbient() {
-    final animate = _auraMode && !MediaQuery.disableAnimationsOf(context);
-    if (animate && !_ambientController.isAnimating) {
-      _ambientController.repeat(reverse: true);
-    } else if (!animate && _ambientController.isAnimating) {
-      _ambientController.stop();
-    }
-  }
 
   @override
   void initState() {
@@ -1402,7 +1219,7 @@ class _GeneratorPageState extends State<GeneratorPage>
     _ambientController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 12),
-    );
+    )..repeat(reverse: true);
     _chapterTitleController.addListener(_syncAutomaticFileName);
     _documentLanguageController.addListener(_syncAutomaticFileName);
     _manualTextController.addListener(_invalidateEditedText);
@@ -1419,15 +1236,6 @@ class _GeneratorPageState extends State<GeneratorPage>
     }
     unawaited(draftRestore.then((_) => _importOfficeSelection()));
     _similarChaptersController.addListener(_invalidateEditedText);
-    for (final field in [
-      _chapterTitleController,
-      _subtitleController,
-      _similarChaptersController,
-      _manualTextController,
-      _documentLanguageController,
-    ]) {
-      field.addListener(_schedulePreview);
-    }
     _personNameController.addListener(_invalidateEditedText);
     _fileNameController.addListener(_invalidateEditedText);
     _checkForUpdateNotice();
@@ -1442,13 +1250,11 @@ class _GeneratorPageState extends State<GeneratorPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _syncAmbient();
-  }
-
-  @override
-  void didUpdateWidget(covariant GeneratorPage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.designMode != widget.designMode) _syncAmbient();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _ambientController.stop();
+    } else if (!_ambientController.isAnimating) {
+      _ambientController.repeat(reverse: true);
+    }
   }
 
   @override
@@ -1465,11 +1271,6 @@ class _GeneratorPageState extends State<GeneratorPage>
     _chapterTitleController.removeListener(_invalidateEditedText);
     _documentLanguageController.removeListener(_invalidateEditedText);
     _chapterTitleController.dispose();
-    _titleFocus.dispose();
-    _previewTimer?.cancel();
-    _previewTick.dispose();
-    _subtitleFocus.dispose();
-    _manualTextFocus.dispose();
     _subtitleController.dispose();
     _similarChaptersController.dispose();
     _manualTextController.removeListener(_invalidateEditedText);
@@ -2530,159 +2331,6 @@ class _GeneratorPageState extends State<GeneratorPage>
         false;
   }
 
-  /// Recalcule l'aperçu peu après la frappe (pas à chaque touche).
-  void _schedulePreview() {
-    _previewTimer?.cancel();
-    _previewTimer = Timer(const Duration(milliseconds: 280), () {
-      if (mounted) _previewTick.value++;
-    });
-  }
-
-  /// Documents tels que le Word les contiendra (mémorisés tant que rien ne change).
-  List<ParsedDocument>? _currentPreview() {
-    final input = _chapterInput();
-    final key = Object.hash(
-      input.title,
-      input.subtitle,
-      input.similarChapters,
-      input.language,
-      Object.hashAll(input.sources.map((source) => source.text)),
-    );
-    if (key == _previewKey) return _previewDocuments;
-    _previewKey = key;
-    if (input.title.trim().isEmpty && input.sources.isEmpty) {
-      return _previewDocuments = null;
-    }
-    try {
-      final documents = DocxBuilder.validateChapter(input).documents;
-      return _previewDocuments = documents.isEmpty ? null : documents;
-    } catch (_) {
-      return _previewDocuments = null;
-    }
-  }
-
-  Widget _preview({ScrollController? controller, EdgeInsets? padding}) {
-    final palette = _palette;
-    return ValueListenableBuilder<int>(
-      valueListenable: _previewTick,
-      builder: (context, _, _) => DocumentPreview(
-        documents: _currentPreview(),
-        pageLabel: _strings.previewPage,
-        emptyLabel: _strings.previewEmpty,
-        mutedColor: palette.mutedText,
-        lineColor: palette.border,
-        controller: controller,
-        padding: padding ?? EdgeInsets.zero,
-      ),
-    );
-  }
-
-  Future<void> _showPreviewDialog() {
-    final strings = _strings;
-    return showDialog<void>(
-      context: context,
-      builder: (context) {
-        final palette = _palette;
-        final size = MediaQuery.sizeOf(context);
-        return Dialog(
-          insetPadding: const EdgeInsets.all(12),
-          clipBehavior: Clip.antiAlias,
-          child: SizedBox(
-            width: 680,
-            height: size.height * .9,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 10, 6, 10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          strings.previewTitle,
-                          style: TextStyle(
-                            color: palette.text,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: strings.close,
-                        onPressed: () => Navigator.pop(context),
-                        icon: Icon(Icons.close_rounded, color: palette.text),
-                      ),
-                    ],
-                  ),
-                ),
-                Divider(height: 1, color: palette.line),
-                Expanded(
-                  child: ColoredBox(
-                    color: palette.backgroundSecondary,
-                    child: _preview(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: size.width < 480 ? 12 : 28,
-                        vertical: 20,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  /// Place le curseur à l'endroit désigné par un message d'erreur.
-  void _focusIssue(String raw) {
-    final text = _manualTextController.text;
-    TextSelection? selection;
-    final verse = RegExp(r'\[FR-VERSE\] verset (\d+)').firstMatch(raw);
-    final line = RegExp(r'Texte saisi, ligne (\d+)').firstMatch(raw);
-    if (verse != null) {
-      final number = int.parse(verse.group(1)!);
-      final found = locateSourceVerses(
-        text,
-        language: _documentLanguageController.text,
-      ).where((entry) => entry.number == number);
-      if (found.isNotEmpty) {
-        selection = TextSelection(
-          baseOffset: found.first.start,
-          extentOffset: found.first.end,
-        );
-      }
-    } else if (line != null) {
-      final target = int.parse(line.group(1)!);
-      var start = 0;
-      for (var current = 1; current < target; current++) {
-        final next = text.indexOf('\n', start);
-        if (next < 0) {
-          start = -1;
-          break;
-        }
-        start = next + 1;
-      }
-      if (start >= 0) {
-        var end = text.indexOf('\n', start);
-        if (end < 0) end = text.length;
-        selection = TextSelection(baseOffset: start, extentOffset: end);
-      }
-    }
-    if (selection != null) {
-      _manualTextController.selection = selection;
-      _manualTextFocus.requestFocus();
-      return;
-    }
-    if (raw.startsWith('Titre du chapitre')) {
-      _titleFocus.requestFocus();
-    } else if (raw.contains('Sous-titre') ||
-        raw.contains('[TITLE-IN-SUBTITLE]')) {
-      _subtitleFocus.requestFocus();
-    }
-  }
-
   ChapterInput _chapterInput() {
     return ChapterInput(
       title: _chapterTitleController.text,
@@ -3059,7 +2707,7 @@ class _GeneratorPageState extends State<GeneratorPage>
 
     final layoutWidth = MediaQuery.sizeOf(context).width;
     final compact = layoutWidth < platformDesign.wideLayoutBreakpoint;
-    final generateButton = _GenerateButton(
+    final generateButton = _PulsingGenerateButton(
       palette: palette,
       isGenerating: _isGenerating,
       label: strings.generate,
@@ -3068,364 +2716,367 @@ class _GeneratorPageState extends State<GeneratorPage>
 
     return Theme(
       data: pageTheme,
-      child: _PaletteScope(
-        palette: palette,
-        child: Scaffold(
-          backgroundColor: palette.background,
-          bottomNavigationBar: compact
-              ? SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      platformDesign.isAppleMobile ? 12 : 14,
-                      8,
-                      platformDesign.isAppleMobile ? 12 : 14,
-                      8,
-                    ),
-                    child: GlassSurface(
-                      tint: palette.surfaceStrong,
-                      radius: platformDesign.isAppleMobile ? 22 : 18,
-                      padding: const EdgeInsets.all(10),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (_status != null) ...[
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(maxHeight: 120),
-                              child: SingleChildScrollView(
-                                child: _issueMessages.isNotEmpty
-                                    ? _IssueIndex(
-                                        rawIssues: _issueMessages,
-                                        onIssueTap: _focusIssue,
-                                        issues: _issueMessages
-                                            .map(strings.issue)
-                                            .toList(),
-                                        title: strings.issues,
-                                        status: _status!,
-                                      )
-                                    : _StatusMessage(text: _status!),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                          ],
-                          generateButton,
-                        ],
-                      ),
-                    ),
+      child: Scaffold(
+        backgroundColor: palette.background,
+        bottomNavigationBar: compact
+            ? SafeArea(
+                top: false,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    platformDesign.isAppleMobile ? 12 : 14,
+                    8,
+                    platformDesign.isAppleMobile ? 12 : 14,
+                    8,
                   ),
-                )
-              : null,
-          body: SafeArea(
-            child: Stack(
-              children: [
-                if (_auraMode)
-                  Positioned.fill(
-                    child: _AuroraBackground(
-                      animation: _ambientController,
-                      palette: palette,
-                      platformDesign: platformDesign,
-                    ),
-                  ),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final wide =
-                        constraints.maxWidth >=
-                        platformDesign.wideLayoutBreakpoint;
-                    final inputPanel = _InputPanel(
-                      strings: strings,
-                      chapterTitleController: _chapterTitleController,
-                      subtitleController: _subtitleController,
-                      similarChaptersController: _similarChaptersController,
-                      manualTextController: _manualTextController,
-                      fileSources: _fileSources,
-                      fileSourceControllers: _fileSourceControllers,
-                      onRemoveSource: _removeSource,
-                      editingEnabled: !_isGenerating && !_isDownloading,
-                      verseIssues: _issueMessages,
-                      downloadUrlController: _downloadUrlController,
-                      documentLanguageController: _documentLanguageController,
-                      onLanguageSelected: (language) {
-                        setState(() {
-                          _documentLanguageController.text =
-                              language?.name ?? '';
-                        });
-                      },
-                      isDownloading: _isDownloading,
-                      onPickFiles: _pickFiles,
-                      onDownloadText: _downloadTextFromUrl,
-                      palette: palette,
-                      titleFocusNode: _titleFocus,
-                      subtitleFocusNode: _subtitleFocus,
-                      manualTextFocusNode: _manualTextFocus,
-                    );
-                    final threeColumns = wide && constraints.maxWidth >= 1320;
-                    final editor = Column(
+                  child: GlassSurface(
+                    tint: palette.surfaceStrong,
+                    radius: platformDesign.isAppleMobile ? 22 : 18,
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (!threeColumns)
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: OutlinedButton.icon(
-                                onPressed: _showPreviewDialog,
-                                icon: const Icon(
-                                  Icons.description_outlined,
-                                  size: 18,
-                                ),
-                                label: Text(strings.previewTitle),
-                              ),
+                        if (_status != null) ...[
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxHeight: 120),
+                            child: SingleChildScrollView(
+                              child: _issueMessages.isNotEmpty
+                                  ? _IssueIndex(
+                                      issues: _issueMessages
+                                          .map(strings.issue)
+                                          .toList(),
+                                      title: strings.issues,
+                                      status: _status!,
+                                    )
+                                  : _StatusMessage(text: _status!),
                             ),
                           ),
-                        if (_drafts != null) _draftPanel(),
-                        inputPanel,
+                          const SizedBox(height: 8),
+                        ],
+                        generateButton,
                       ],
-                    );
-                    final previewColumn = threeColumns
-                        ? Column(
+                    ),
+                  ),
+                ),
+              )
+            : null,
+        body: SafeArea(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: _AuroraBackground(
+                  animation: _ambientController,
+                  palette: palette,
+                  platformDesign: platformDesign,
+                ),
+              ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final wide =
+                      constraints.maxWidth >=
+                      platformDesign.wideLayoutBreakpoint;
+                  final inputPanel = _InputPanel(
+                    strings: strings,
+                    chapterTitleController: _chapterTitleController,
+                    subtitleController: _subtitleController,
+                    similarChaptersController: _similarChaptersController,
+                    manualTextController: _manualTextController,
+                    onChapterAudit: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        fullscreenDialog: true,
+                        builder: (_) => const ChapterAuditPage(),
+                      ),
+                    ),
+                    onTranslationReview: () {
+                      final text = _manualTextController.text.trim().isNotEmpty
+                          ? _manualTextController.text
+                          : _fileSourceControllers.isEmpty
+                          ? ''
+                          : _fileSourceControllers.first.text;
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          fullscreenDialog: true,
+                          builder: (_) => TranslationReviewPage(
+                            chapter: DocxBuilder.extractKacouChapterNumber(
+                              _chapterTitleController.text,
+                            ),
+                            initialText: text,
+                            initialLanguage: _documentLanguageController.text,
+                          ),
+                        ),
+                      );
+                    },
+                    fileSources: _fileSources,
+                    fileSourceControllers: _fileSourceControllers,
+                    onRemoveSource: _removeSource,
+                    editingEnabled: !_isGenerating && !_isDownloading,
+                    verseIssues: _issueMessages,
+                    downloadUrlController: _downloadUrlController,
+                    documentLanguageController: _documentLanguageController,
+                    onLanguageSelected: (language) {
+                      setState(() {
+                        _documentLanguageController.text = language?.name ?? '';
+                      });
+                    },
+                    isDownloading: _isDownloading,
+                    onPickFiles: _pickFiles,
+                    onDownloadText: _downloadTextFromUrl,
+                    palette: palette,
+                  );
+                  final editor = Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [if (_drafts != null) _draftPanel(), inputPanel],
+                  );
+                  final settings = _SettingsPanel(
+                    strings: strings,
+                    fileNameController: _fileNameController,
+                    personNameController: _personNameController,
+                    sources: _fileSources,
+                    status: wide ? _status : null,
+                    isGenerating: _isGenerating,
+                    showGenerateButton: wide,
+                    aiReview: _aiReview,
+                    isAiReviewing: _isAiReviewing,
+                    onReviewWithAi: _reviewWithAi,
+                    issues: _issueMessages.map(strings.issue).toList(),
+                    generatedPath: _generatedPath,
+                    libraryPath: _libraryPath,
+                    cloudPanel: CloudPanel(
+                      document: _cloudDocument,
+                      onImport: _importCloudCopy,
+                      onPickFiles: _pickFiles,
+                      onExport: _exportCloudCopy,
+                      onShare: _shareCloudCopy,
+                      textColor: palette.text,
+                      mutedColor: palette.mutedText,
+                      accent: palette.accent,
+                      surface: palette.surfaceStrong,
+                      locale: strings.language.name,
+                    ),
+                    onOpenGenerated: _openGeneratedDocument,
+                    onShareGenerated: _shareDocumentPath,
+                    documentReady: _cloudDocument != null,
+                    onShareLatest: _shareLatestDocument,
+                    onDownloadForWord: _downloadLatestForWord,
+                    onOpenWordAddIn: _openWordAddIn,
+                    onOpenBrowserExtension: _openBrowserExtension,
+                    onOpenPdfStudio: _openPdfStudio,
+                    onOpenBrochure: _openBrochure,
+                    onOpenStudio: _openStudio,
+                    onOpenLibraryFolder: _openLibraryFolder,
+                    onGenerate: _generate,
+                    onRemoveSource: _removeSource,
+                    palette: palette,
+                  );
+
+                  final horizontalPadding = platformDesign.horizontalInset(
+                    constraints.maxWidth,
+                  );
+                  return SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPadding,
+                      platformDesign.pageTopInset,
+                      horizontalPadding,
+                      platformDesign.pageTopInset + 8,
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: platformDesign.contentMaxWidth,
+                        ),
+                        child: _PageEntrance(
+                          child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(2, 0, 0, 6),
-                                child: Row(
-                                  children: [
-                                    Text(
-                                      strings.previewShort,
-                                      style: TextStyle(
-                                        color: palette.text,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      'A4 · Arial 12',
-                                      style: TextStyle(
-                                        color: palette.mutedText,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                    const Spacer(),
-                                    IconButton(
-                                      tooltip: strings.previewTitle,
-                                      visualDensity: VisualDensity.compact,
-                                      onPressed: _showPreviewDialog,
-                                      icon: Icon(
-                                        Icons.open_in_full_rounded,
-                                        size: 18,
-                                        color: palette.mutedText,
-                                      ),
-                                    ),
-                                  ],
+                              GlassSurface(
+                                tint: palette.surfaceStrong,
+                                radius: platformDesign.toolbarRadius,
+                                padding: EdgeInsets.symmetric(
+                                  horizontal:
+                                      platformDesign.toolbarHorizontalPadding,
+                                  vertical:
+                                      platformDesign.toolbarVerticalPadding,
+                                ),
+                                child: _CompactTopBar(
+                                  strings: strings,
+                                  language: _language,
+                                  onLanguageChanged: (language) {
+                                    setState(() {
+                                      _language = language;
+                                      _status = _issueMessages.isEmpty
+                                          ? null
+                                          : _strings.validationErrors(
+                                              _issueMessages,
+                                            );
+                                      _aiReview = null;
+                                    });
+                                    widget.onLanguageChanged?.call(language);
+                                    _draftChanged();
+                                  },
+                                  onClear: _clearAll,
+                                  designMode: _designMode,
+                                  onDesignModeChanged: (mode) =>
+                                      setState(() => _designMode = mode),
+                                  palette: palette,
+                                  platformDesign: platformDesign,
                                 ),
                               ),
-                              SizedBox(
-                                height: math.max(
-                                  420,
-                                  MediaQuery.sizeOf(context).height - 150,
+                              SizedBox(height: platformDesign.sectionGap),
+                              _WorkspaceIntroduction(
+                                strings: strings,
+                                palette: palette,
+                                platformDesign: platformDesign,
+                              ),
+                              SizedBox(height: platformDesign.sectionGap),
+                              if (_showReleaseNotice) ...[
+                                ReleaseNotice(
+                                  version: _appVersion,
+                                  locale: strings.language.name,
+                                  onDismiss: () => setState(
+                                    () => _showReleaseNotice = false,
+                                  ),
                                 ),
-                                child: _preview(
-                                  padding: const EdgeInsets.only(bottom: 24),
+                                const SizedBox(height: 12),
+                              ],
+                              if (_availableUpdateVersion != null) ...[
+                                _AnimatedUpdateBanner(
+                                  buttonLabel:
+                                      '${strings.updateNow} — v$_availableUpdateVersion',
+                                  accent: platformDesign.accent,
+                                  radius: platformDesign.buttonRadius,
+                                  onUpdate: _openUpdateDownload,
                                 ),
+                                const SizedBox(height: 12),
+                              ],
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 420),
+                                reverseDuration: const Duration(
+                                  milliseconds: 220,
+                                ),
+                                switchInCurve: Curves.easeOutCubic,
+                                switchOutCurve: Curves.easeInCubic,
+                                layoutBuilder: (current, previous) => Stack(
+                                  alignment: Alignment.topCenter,
+                                  children: <Widget>[...previous, ?current],
+                                ),
+                                child: wide
+                                    ? Row(
+                                        key: ValueKey(_designMode),
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Expanded(flex: 7, child: editor),
+                                          SizedBox(
+                                            width: platformDesign.isDesktop
+                                                ? 28
+                                                : 20,
+                                          ),
+                                          Expanded(flex: 3, child: settings),
+                                        ],
+                                      )
+                                    : Column(
+                                        key: ValueKey('mobile-$_designMode'),
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          editor,
+                                          const SizedBox(height: 16),
+                                          settings,
+                                        ],
+                                      ),
+                              ),
+                              const SizedBox(height: 16),
+                              Text(
+                                strings.versionLabel,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: palette.mutedText,
+                                ),
+                                textAlign: TextAlign.center,
                               ),
                             ],
-                          )
-                        : null;
-                    final settings = _SettingsPanel(
-                      strings: strings,
-                      fileNameController: _fileNameController,
-                      personNameController: _personNameController,
-                      sources: _fileSources,
-                      status: wide ? _status : null,
-                      isGenerating: _isGenerating,
-                      showGenerateButton: wide,
-                      aiReview: _aiReview,
-                      isAiReviewing: _isAiReviewing,
-                      onReviewWithAi: _reviewWithAi,
-                      issues: _issueMessages.map(strings.issue).toList(),
-                      rawIssues: _issueMessages,
-                      onIssueTap: _focusIssue,
-                      generatedPath: _generatedPath,
-                      libraryPath: _libraryPath,
-                      cloudPanel: CloudPanel(
-                        document: _cloudDocument,
-                        onImport: _importCloudCopy,
-                        onPickFiles: _pickFiles,
-                        onExport: _exportCloudCopy,
-                        onShare: _shareCloudCopy,
-                        textColor: palette.text,
-                        mutedColor: palette.mutedText,
-                        accent: palette.accent,
-                        surface: palette.surfaceStrong,
-                        locale: strings.language.name,
-                      ),
-                      onOpenGenerated: _openGeneratedDocument,
-                      onShareGenerated: _shareDocumentPath,
-                      documentReady: _cloudDocument != null,
-                      onShareLatest: _shareLatestDocument,
-                      onDownloadForWord: _downloadLatestForWord,
-                      onOpenWordAddIn: _openWordAddIn,
-                      onOpenBrowserExtension: _openBrowserExtension,
-                      onOpenPdfStudio: _openPdfStudio,
-                      onOpenBrochure: _openBrochure,
-                      onOpenStudio: _openStudio,
-                      onOpenLibraryFolder: _openLibraryFolder,
-                      onGenerate: _generate,
-                      onRemoveSource: _removeSource,
-                      palette: palette,
-                    );
-
-                    final horizontalPadding = platformDesign.horizontalInset(
-                      constraints.maxWidth,
-                    );
-                    return SingleChildScrollView(
-                      padding: EdgeInsets.fromLTRB(
-                        horizontalPadding,
-                        platformDesign.pageTopInset,
-                        horizontalPadding,
-                        platformDesign.pageTopInset + 8,
-                      ),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: threeColumns
-                                ? 1720
-                                : platformDesign.contentMaxWidth,
-                          ),
-                          child: _PageEntrance(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                GlassSurface(
-                                  tint: palette.surfaceStrong,
-                                  radius: platformDesign.toolbarRadius,
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal:
-                                        platformDesign.toolbarHorizontalPadding,
-                                    vertical:
-                                        platformDesign.toolbarVerticalPadding,
-                                  ),
-                                  child: _CompactTopBar(
-                                    strings: strings,
-                                    language: _language,
-                                    onLanguageChanged: (language) {
-                                      setState(() {
-                                        _language = language;
-                                        _status = _issueMessages.isEmpty
-                                            ? null
-                                            : _strings.validationErrors(
-                                                _issueMessages,
-                                              );
-                                        _aiReview = null;
-                                      });
-                                      widget.onLanguageChanged?.call(language);
-                                      _draftChanged();
-                                    },
-                                    onClear: _clearAll,
-                                    designMode: _designMode,
-                                    onDesignModeChanged: _changeDesignMode,
-                                    documentTitle: _chapterTitleController,
-                                    palette: palette,
-                                    platformDesign: platformDesign,
-                                  ),
-                                ),
-                                SizedBox(height: platformDesign.sectionGap),
-                                if (_showReleaseNotice) ...[
-                                  ReleaseNotice(
-                                    version: _appVersion,
-                                    locale: strings.language.name,
-                                    onDismiss: () => setState(
-                                      () => _showReleaseNotice = false,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                ],
-                                if (_availableUpdateVersion != null) ...[
-                                  _AnimatedUpdateBanner(
-                                    buttonLabel:
-                                        '${strings.updateNow} — v$_availableUpdateVersion',
-                                    accent: platformDesign.accent,
-                                    radius: platformDesign.buttonRadius,
-                                    onUpdate: _openUpdateDownload,
-                                  ),
-                                  const SizedBox(height: 12),
-                                ],
-                                AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 420),
-                                  reverseDuration: const Duration(
-                                    milliseconds: 220,
-                                  ),
-                                  switchInCurve: Curves.easeOutCubic,
-                                  switchOutCurve: Curves.easeInCubic,
-                                  layoutBuilder: (current, previous) => Stack(
-                                    alignment: Alignment.topCenter,
-                                    children: <Widget>[...previous, ?current],
-                                  ),
-                                  child: wide
-                                      ? Row(
-                                          key: ValueKey(_designMode),
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            if (previewColumn != null) ...[
-                                              Expanded(flex: 11, child: editor),
-                                              const SizedBox(width: 24),
-                                              Expanded(
-                                                flex: 9,
-                                                child: previewColumn,
-                                              ),
-                                              const SizedBox(width: 24),
-                                              Expanded(
-                                                flex: 7,
-                                                child: settings,
-                                              ),
-                                            ] else ...[
-                                              Expanded(flex: 7, child: editor),
-                                              SizedBox(
-                                                width: platformDesign.isDesktop
-                                                    ? 28
-                                                    : 20,
-                                              ),
-                                              Expanded(
-                                                flex: 3,
-                                                child: settings,
-                                              ),
-                                            ],
-                                          ],
-                                        )
-                                      : Column(
-                                          key: ValueKey('mobile-$_designMode'),
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.stretch,
-                                          children: [
-                                            editor,
-                                            const SizedBox(height: 16),
-                                            settings,
-                                          ],
-                                        ),
-                                ),
-                                const SizedBox(height: 16),
-                                Text(
-                                  strings.versionLabel,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: palette.mutedText,
-                                  ),
-                                  textAlign: TextAlign.center,
-                                ),
-                              ],
-                            ),
                           ),
                         ),
                       ),
-                    );
-                  },
-                ),
-              ],
-            ),
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _WorkspaceIntroduction extends StatelessWidget {
+  const _WorkspaceIntroduction({
+    required this.strings,
+    required this.palette,
+    required this.platformDesign,
+  });
+
+  final AppStrings strings;
+  final DesignPalette palette;
+  final PlatformDesign platformDesign;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: palette.accent.withValues(alpha: .09),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: palette.accent.withValues(alpha: .18)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.auto_awesome_rounded, size: 15, color: palette.accent),
+              const SizedBox(width: 7),
+              Text(
+                strings.workspaceEyebrow,
+                style: TextStyle(
+                  color: palette.accent,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.1,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 13),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Text(
+            strings.workspaceTitle,
+            style: theme.textTheme.displaySmall?.copyWith(
+              color: palette.text,
+              fontSize: platformDesign.isDesktop ? 32 : 28,
+              fontWeight: FontWeight.w700,
+              letterSpacing: platformDesign.isWindows ? -.5 : -0.8,
+              height: 1.12,
+            ),
+          ),
+        ),
+        const SizedBox(height: 7),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Text(
+            strings.workspaceDescription,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: palette.mutedText,
+              fontSize: platformDesign.isDesktop ? 14.5 : 14,
+              height: 1.5,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -3534,12 +3185,10 @@ class _CompactTopBar extends StatelessWidget {
     required this.onDesignModeChanged,
     required this.palette,
     required this.platformDesign,
-    this.documentTitle,
   });
 
   final AppStrings strings;
   final AppLanguage language;
-  final ValueListenable<TextEditingValue>? documentTitle;
   final ValueChanged<AppLanguage> onLanguageChanged;
   final VoidCallback onClear;
   final DesignMode designMode;
@@ -3578,7 +3227,7 @@ class _CompactTopBar extends StatelessWidget {
               if (kIsWeb)
                 InstallAppButton(
                   version: _appVersion,
-                  color: palette.accent,
+                  color: platformDesign.accent,
                   locale: strings.language.name,
                 ),
             ],
@@ -3606,40 +3255,24 @@ class _CompactTopBar extends StatelessWidget {
     }
     return Row(
       children: [
-        const _BrandMark(size: 32),
+        const _BrandMark(size: 40),
         const SizedBox(width: 10),
-        Text(
-          strings.appTitle,
-          style: TextStyle(
-            color: palette.text,
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -.1,
+        Expanded(
+          child: Text(
+            strings.appTitle,
+            style: TextStyle(
+              color: palette.text,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
-        Expanded(
-          child: documentTitle == null
-              ? const SizedBox.shrink()
-              : ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: documentTitle!,
-                  builder: (context, value, _) {
-                    final title = value.text.trim();
-                    if (title.isEmpty) return const SizedBox.shrink();
-                    return Padding(
-                      padding: const EdgeInsets.only(left: 12),
-                      child: Text(
-                        '/  $title',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: palette.mutedText,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    );
-                  },
-                ),
+        _PlatformIdentity(
+          design: platformDesign,
+          foreground: palette.text,
+          accent: platformDesign.accent,
         ),
         const SizedBox(width: 12),
         _DesignModeControl(
@@ -3658,7 +3291,7 @@ class _CompactTopBar extends StatelessWidget {
         if (kIsWeb)
           InstallAppButton(
             version: _appVersion,
-            color: palette.accent,
+            color: platformDesign.accent,
             locale: strings.language.name,
           ),
         IconButton(
@@ -3667,6 +3300,51 @@ class _CompactTopBar extends StatelessWidget {
           icon: Icon(Icons.restart_alt_rounded, color: palette.text),
         ),
       ],
+    );
+  }
+}
+
+class _PlatformIdentity extends StatelessWidget {
+  const _PlatformIdentity({
+    required this.design,
+    required this.foreground,
+    required this.accent,
+  });
+
+  final PlatformDesign design;
+  final Color foreground;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = switch (design.platform) {
+      TargetPlatform.macOS => Icons.laptop_mac_rounded,
+      TargetPlatform.windows => Icons.desktop_windows_rounded,
+      TargetPlatform.linux => Icons.computer_rounded,
+      _ => Icons.devices_rounded,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: .14),
+        borderRadius: BorderRadius.circular(design.controlRadius),
+        border: Border.all(color: accent.withValues(alpha: .32)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: accent, size: 16),
+          const SizedBox(width: 6),
+          Text(
+            design.label,
+            style: TextStyle(
+              color: foreground,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -3790,16 +3468,7 @@ class _DesignModeControl extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              switch (mode) {
-                DesignMode.edition => Icons.light_mode_outlined,
-                DesignMode.nocturne => Icons.dark_mode_outlined,
-                DesignMode.system => Icons.contrast_rounded,
-                DesignMode.aura => Icons.auto_awesome_outlined,
-              },
-              color: palette.accent,
-              size: 17,
-            ),
+            Icon(Icons.palette_outlined, color: palette.accent, size: 17),
             const SizedBox(width: 6),
             Text(
               strings.designLabel(mode),
@@ -3986,7 +3655,7 @@ class _SectionCardState extends State<_SectionCard>
     with SingleTickerProviderStateMixin {
   late final AnimationController _entrance = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 320),
+    duration: const Duration(milliseconds: 460),
   );
   Timer? _startTimer;
   bool _started = false;
@@ -4003,7 +3672,7 @@ class _SectionCardState extends State<_SectionCard>
     if (_started) return;
     _started = true;
     final stepNumber = int.tryParse(widget.step) ?? 1;
-    _startTimer = Timer(Duration(milliseconds: 60 * stepNumber), () {
+    _startTimer = Timer(Duration(milliseconds: 90 * stepNumber), () {
       if (mounted) _entrance.forward();
     });
   }
@@ -4020,7 +3689,7 @@ class _SectionCardState extends State<_SectionCard>
     final theme = Theme.of(context);
     final palette = widget.palette;
     final platformDesign = PlatformDesign.current();
-    final card = GlassSurface(
+    return GlassSurface(
       tint: palette.surfaceStrong,
       radius: platformDesign.surfaceRadius,
       child: Padding(
@@ -4029,61 +3698,76 @@ class _SectionCardState extends State<_SectionCard>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  widget.step,
-                  style: TextStyle(
-                    color: palette.accent,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: .6,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                AnimatedBuilder(
+                  animation: _entrance,
+                  builder: (context, child) {
+                    final progress = Curves.easeOutBack.transform(
+                      _entrance.value,
+                    );
+                    return Transform.scale(
+                      scale: 0.72 + progress * 0.28,
+                      child: child,
+                    );
+                  },
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: palette.accent.withValues(alpha: .1),
+                      borderRadius: BorderRadius.circular(
+                        platformDesign.controlRadius,
+                      ),
+                      border: Border.all(
+                        color: palette.accent.withValues(alpha: .16),
+                      ),
+                    ),
+                    child: Icon(widget.icon, color: palette.accent, size: 20),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 14),
                 Expanded(
-                  child: Text(
-                    widget.title,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: palette.text,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -.12,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.step,
+                        style: TextStyle(
+                          color: palette.accent,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: .8,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        widget.title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: palette.text,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -.12,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        widget.description,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: palette.mutedText,
+                          fontSize: 13,
+                          height: 1.5,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              widget.description,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: palette.mutedText,
-                fontSize: 13,
-                height: 1.5,
-              ),
-            ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
             widget.child,
           ],
         ),
       ),
-    );
-    // Entrée : fondu et légère montée (transform et opacité seulement).
-    return AnimatedBuilder(
-      animation: _entrance,
-      builder: (context, child) {
-        final t = Curves.easeOutCubic.transform(_entrance.value);
-        return Opacity(
-          opacity: t,
-          child: Transform.translate(
-            offset: Offset(0, (1 - t) * 8),
-            child: child,
-          ),
-        );
-      },
-      child: card,
     );
   }
 }
@@ -4095,6 +3779,8 @@ class _InputPanel extends StatelessWidget {
     required this.subtitleController,
     required this.similarChaptersController,
     required this.manualTextController,
+    required this.onTranslationReview,
+    required this.onChapterAudit,
     required this.fileSources,
     required this.fileSourceControllers,
     required this.onRemoveSource,
@@ -4107,9 +3793,6 @@ class _InputPanel extends StatelessWidget {
     required this.onPickFiles,
     required this.onDownloadText,
     required this.palette,
-    this.titleFocusNode,
-    this.subtitleFocusNode,
-    this.manualTextFocusNode,
   });
 
   final AppStrings strings;
@@ -4117,6 +3800,8 @@ class _InputPanel extends StatelessWidget {
   final TextEditingController subtitleController;
   final TextEditingController similarChaptersController;
   final TextEditingController manualTextController;
+  final VoidCallback onTranslationReview;
+  final VoidCallback onChapterAudit;
   final List<DocumentSource> fileSources;
   final List<TextEditingController> fileSourceControllers;
   final ValueChanged<DocumentSource> onRemoveSource;
@@ -4129,9 +3814,6 @@ class _InputPanel extends StatelessWidget {
   final VoidCallback onPickFiles;
   final VoidCallback onDownloadText;
   final DesignPalette palette;
-  final FocusNode? titleFocusNode;
-  final FocusNode? subtitleFocusNode;
-  final FocusNode? manualTextFocusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -4149,7 +3831,6 @@ class _InputPanel extends StatelessWidget {
             children: [
               TextField(
                 controller: chapterTitleController,
-                focusNode: titleFocusNode,
                 decoration: InputDecoration(
                   labelText: strings.chapterTitle,
                   hintText: strings.chapterTitleHint,
@@ -4226,7 +3907,6 @@ class _InputPanel extends StatelessWidget {
                 children: [
                   TextField(
                     controller: subtitleController,
-                    focusNode: subtitleFocusNode,
                     decoration: InputDecoration(
                       labelText: strings.subtitle,
                       hintText: strings.subtitleHint,
@@ -4290,7 +3970,6 @@ class _InputPanel extends StatelessWidget {
               const SizedBox(height: 12),
               TextField(
                 controller: manualTextController,
-                focusNode: manualTextFocusNode,
                 enabled: editingEnabled,
                 minLines: MediaQuery.sizeOf(context).width < 600 ? 6 : 12,
                 maxLines: 24,
@@ -4299,6 +3978,16 @@ class _InputPanel extends StatelessWidget {
                   hintText: strings.inputHint,
                   alignLabelWithHint: true,
                 ),
+              ),
+              OutlinedButton.icon(
+                onPressed: editingEnabled ? onTranslationReview : null,
+                icon: const Icon(Icons.compare_arrows),
+                label: const Text('Comparer la traduction au français'),
+              ),
+              OutlinedButton.icon(
+                onPressed: editingEnabled ? onChapterAudit : null,
+                icon: const Icon(Icons.fact_check_outlined),
+                label: const Text('Contrôler tous les chapitres en ligne'),
               ),
               VerseEditor(
                 controller: manualTextController,
@@ -4559,12 +4248,8 @@ class _SettingsPanel extends StatelessWidget {
     required this.onOpenBrochure,
     required this.onOpenStudio,
     required this.onOpenLibraryFolder,
-    this.rawIssues = const [],
-    this.onIssueTap,
   });
 
-  final List<String> rawIssues;
-  final ValueChanged<String>? onIssueTap;
   final AppStrings strings;
   final TextEditingController fileNameController;
   final TextEditingController personNameController;
@@ -4636,7 +4321,7 @@ class _SettingsPanel extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           if (showGenerateButton)
-            _GenerateButton(
+            _PulsingGenerateButton(
               palette: palette,
               isGenerating: isGenerating,
               label: strings.generate,
@@ -4726,8 +4411,6 @@ class _SettingsPanel extends StatelessWidget {
             const SizedBox(height: 14),
             if (issues.isNotEmpty)
               _IssueIndex(
-                rawIssues: rawIssues,
-                onIssueTap: onIssueTap,
                 issues: issues,
                 title: strings.issues,
                 status: status!,
@@ -4967,73 +4650,67 @@ class _IssueIndex extends StatelessWidget {
     required this.issues,
     required this.title,
     required this.status,
-    this.rawIssues = const [],
-    this.onIssueTap,
   });
 
   final List<String> issues;
   final String title;
   final String status;
 
-  /// Messages d'origine (non traduits), pour retrouver la ligne fautive.
-  final List<String> rawIssues;
-  final ValueChanged<String>? onIssueTap;
-
   @override
   Widget build(BuildContext context) {
     final platformDesign = PlatformDesign.current();
-    final palette = _PaletteScope.of(context);
     final entries = issues.isEmpty ? [status] : issues;
     return _FeedbackEntrance(
       identity: status,
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: palette.badSoft,
+          color: const Color(0xFFFFF1F0),
           borderRadius: BorderRadius.circular(platformDesign.nestedRadius),
-          border: Border.all(color: palette.bad.withValues(alpha: .3)),
+          border: Border.all(
+            color: const Color(0xFFE11D48).withValues(alpha: .3),
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                Icon(Icons.rule_rounded, color: palette.bad, size: 19),
+                const Icon(
+                  Icons.rule_rounded,
+                  color: Color(0xFF9F1239),
+                  size: 19,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     title,
-                    style: TextStyle(
-                      color: palette.bad,
+                    style: const TextStyle(
+                      color: Color(0xFF9F1239),
                       fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
                 Text(
                   '${entries.length}',
-                  style: TextStyle(
-                    color: palette.bad,
+                  style: const TextStyle(
+                    color: Color(0xFF9F1239),
                     fontWeight: FontWeight.w800,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            ...entries.asMap().entries.map((entry) {
-              final raw = entry.key < rawIssues.length
-                  ? rawIssues[entry.key]
-                  : null;
-              final tappable =
-                  onIssueTap != null && raw != null && _issueTarget(raw);
-              final row = Padding(
-                padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+            const SizedBox(height: 8),
+            ...entries.asMap().entries.map(
+              (entry) => Padding(
+                padding: const EdgeInsets.only(top: 7),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       '${entry.key + 1}.',
-                      style: TextStyle(
-                        color: palette.bad,
+                      style: const TextStyle(
+                        color: Color(0xFF9F1239),
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -5041,46 +4718,22 @@ class _IssueIndex extends StatelessWidget {
                     Expanded(
                       child: Text(
                         entry.value,
-                        style: TextStyle(
-                          color: palette.isDark
-                              ? palette.text
-                              : const Color(0xFF7A1F1A),
+                        style: const TextStyle(
+                          color: Color(0xFF7F1D3C),
                           height: 1.35,
                         ),
                       ),
                     ),
-                    if (tappable) ...[
-                      const SizedBox(width: 6),
-                      Icon(
-                        Icons.arrow_outward_rounded,
-                        size: 16,
-                        color: palette.bad,
-                      ),
-                    ],
                   ],
                 ),
-              );
-              if (!tappable) return row;
-              return Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(6),
-                  onTap: () => onIssueTap!(raw),
-                  child: row,
-                ),
-              );
-            }),
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 }
-
-/// Vrai si le message désigne un endroit précis du texte (ligne, verset, champ).
-bool _issueTarget(String raw) => RegExp(
-  r'ligne \d+|\[FR-VERSE\] verset \d+|^Titre du chapitre|Sous-titre|\[TITLE-IN-SUBTITLE\]',
-).hasMatch(raw);
 
 class _FeedbackEntrance extends StatelessWidget {
   const _FeedbackEntrance({required this.identity, required this.child});
@@ -5204,27 +4857,8 @@ class _AssistantPanel extends StatelessWidget {
   }
 }
 
-/// Bouton principal : plein, calme, sans pulsation.
-/// Palette courante pour les widgets d'état (erreurs, statut).
-class _PaletteScope extends InheritedWidget {
-  const _PaletteScope({required this.palette, required super.child});
-
-  final DesignPalette palette;
-
-  static DesignPalette of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_PaletteScope>()?.palette ??
-      DesignPalette.forMode(
-        DesignMode.edition,
-        platformDesign: PlatformDesign.current(),
-      );
-
-  @override
-  bool updateShouldNotify(_PaletteScope oldWidget) =>
-      oldWidget.palette != palette;
-}
-
-class _GenerateButton extends StatelessWidget {
-  const _GenerateButton({
+class _PulsingGenerateButton extends StatefulWidget {
+  const _PulsingGenerateButton({
     required this.isGenerating,
     required this.label,
     required this.onPressed,
@@ -5237,30 +4871,85 @@ class _GenerateButton extends StatelessWidget {
   final DesignPalette palette;
 
   @override
+  State<_PulsingGenerateButton> createState() => _PulsingGenerateButtonState();
+}
+
+class _PulsingGenerateButtonState extends State<_PulsingGenerateButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulse = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulse.stop();
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final platformDesign = PlatformDesign.current();
-    return FilledButton.icon(
-      style: FilledButton.styleFrom(
-        backgroundColor: palette.accent,
-        foregroundColor: palette.accentText,
-        disabledBackgroundColor: palette.accent.withValues(alpha: .55),
-        disabledForegroundColor: palette.accentText,
-        elevation: 0,
-        minimumSize: Size.fromHeight(platformDesign.isAppleMobile ? 52 : 48),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-      ),
-      onPressed: isGenerating ? null : onPressed,
-      icon: isGenerating
-          ? SizedBox.square(
-              dimension: 18,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: palette.accentText,
+    return AnimatedBuilder(
+      animation: _pulse,
+      builder: (context, child) => Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [widget.palette.accent, widget.palette.accentSecondary],
+          ),
+          borderRadius: BorderRadius.circular(platformDesign.buttonRadius),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.55)),
+          boxShadow: [
+            BoxShadow(
+              color: widget.palette.accent.withValues(
+                alpha: 0.08 + _pulse.value * 0.08,
               ),
-            )
-          : const Icon(Icons.auto_fix_high_rounded, size: 20),
-      label: Text(label),
+              blurRadius: 12 + _pulse.value * 6,
+              spreadRadius: _pulse.value,
+            ),
+          ],
+        ),
+        child: child,
+      ),
+      child: FilledButton.icon(
+        style: FilledButton.styleFrom(
+          backgroundColor: Colors.transparent,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: Colors.transparent,
+          shadowColor: Colors.transparent,
+          minimumSize: Size.fromHeight(platformDesign.isAppleMobile ? 56 : 52),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(platformDesign.buttonRadius),
+          ),
+        ),
+        onPressed: widget.isGenerating ? null : widget.onPressed,
+        icon: widget.isGenerating
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : const Icon(Icons.auto_fix_high_rounded),
+        label: Text(widget.label),
+      ),
     );
   }
 }
@@ -5284,18 +4973,21 @@ class _StatusMessage extends StatelessWidget {
     final lines = text.split('\n');
     final title = lines.first.trim();
     final body = lines.skip(1).join('\n').trim();
-    final palette = _PaletteScope.of(context);
     final background = isError
-        ? palette.badSoft
+        ? const Color(0xFFFFF1F0)
         : isWarning
-        ? palette.warnSoft
-        : palette.okSoft;
+        ? const Color(0xFFFFF8E1)
+        : const Color(0xFFEAF7F4);
     final foreground = isError
-        ? palette.bad
+        ? const Color(0xFF9F1239)
         : isWarning
-        ? palette.warn
-        : palette.ok;
-    final border = foreground;
+        ? const Color(0xFF854D0E)
+        : const Color(0xFF0F5C52);
+    final border = isError
+        ? const Color(0xFFE11D48)
+        : isWarning
+        ? const Color(0xFFF59E0B)
+        : const Color(0xFF1F7A6D);
     final icon = isError
         ? Icons.error_outline
         : isWarning
