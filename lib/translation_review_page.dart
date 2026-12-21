@@ -147,6 +147,40 @@ class _TranslationReviewPageState extends State<TranslationReviewPage> {
 
   Map<int, String> _parseTarget() => parseReviewVerses(_target.text);
 
+  void _applyProposal(int number, String proposal) {
+    final verses = _parseTarget();
+    verses[number] = proposal.trim();
+    final ordered = verses.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    _target.text = ordered
+        .map((entry) => '${entry.key} ${entry.value}')
+        .join('\n');
+    setState(() => _findings.remove(number));
+  }
+
+  void _sendToGenerator() {
+    Map<int, String> verses;
+    try {
+      verses = _parseTarget();
+    } catch (e) {
+      setState(() => _status = '$e');
+      return;
+    }
+    final number = int.tryParse(_chapter.text.trim());
+    if (_loadedChapter == null || number != _loadedChapter || verses.isEmpty) {
+      setState(
+        () => _status =
+            'Charge le chapitre depuis le site et vérifie sa numérotation avant le transfert.',
+      );
+      return;
+    }
+    Navigator.of(context).pop({
+      'chapter': '$number',
+      'language': _language.text.trim(),
+      'text': _target.text.trim(),
+    });
+  }
+
   Future<void> _review() async {
     Map<int, String> target;
     try {
@@ -227,6 +261,11 @@ class _TranslationReviewPageState extends State<TranslationReviewPage> {
         title: const Text('Relecture des traductions'),
         actions: [
           IconButton(
+            tooltip: 'Transférer au générateur DOCX',
+            icon: const Icon(Icons.description_outlined),
+            onPressed: _busy ? null : _sendToGenerator,
+          ),
+          IconButton(
             tooltip: 'Contrôler tous les chapitres',
             icon: const Icon(Icons.fact_check_outlined),
             onPressed: _busy
@@ -252,6 +291,12 @@ class _TranslationReviewPageState extends State<TranslationReviewPage> {
               enabled: !_busy,
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(labelText: 'Numéro Kacou'),
+            ),
+            const SizedBox(height: 8),
+            FilledButton.tonalIcon(
+              onPressed: _busy ? null : _sendToGenerator,
+              icon: const Icon(Icons.description_outlined),
+              label: const Text('Utiliser ce texte dans le générateur DOCX'),
             ),
             const SizedBox(height: 8),
             Wrap(
@@ -423,6 +468,13 @@ class _TranslationReviewPageState extends State<TranslationReviewPage> {
                               style: TextStyle(fontWeight: FontWeight.bold),
                             ),
                             SelectableText(finding.proposal),
+                            OutlinedButton.icon(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _applyProposal(n, finding.proposal),
+                              icon: const Icon(Icons.check),
+                              label: const Text('Appliquer cette proposition'),
+                            ),
                           ],
                         ],
                         if (!_french.containsKey(n) || !target.containsKey(n))

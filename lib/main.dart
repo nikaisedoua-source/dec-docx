@@ -2787,24 +2787,36 @@ class _GeneratorPageState extends State<GeneratorPage>
                         builder: (_) => const ChapterAuditPage(),
                       ),
                     ),
-                    onTranslationReview: () {
+                    onTranslationReview: () async {
                       final text = _manualTextController.text.trim().isNotEmpty
                           ? _manualTextController.text
                           : _fileSourceControllers.isEmpty
                           ? ''
                           : _fileSourceControllers.first.text;
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          fullscreenDialog: true,
-                          builder: (_) => TranslationReviewPage(
-                            chapter: DocxBuilder.extractKacouChapterNumber(
-                              _chapterTitleController.text,
+                      final imported = await Navigator.of(context)
+                          .push<Map<String, String>>(
+                            MaterialPageRoute<Map<String, String>>(
+                              fullscreenDialog: true,
+                              builder: (_) => TranslationReviewPage(
+                                chapter: DocxBuilder.extractKacouChapterNumber(
+                                  _chapterTitleController.text,
+                                ),
+                                initialText: text,
+                                initialLanguage:
+                                    _documentLanguageController.text,
+                              ),
                             ),
-                            initialText: text,
-                            initialLanguage: _documentLanguageController.text,
-                          ),
-                        ),
-                      );
+                          );
+                      if (imported == null || !mounted) return;
+                      setState(() {
+                        _chapterTitleController.text =
+                            'Kacou ${imported['chapter']}';
+                        _documentLanguageController.text =
+                            imported['language'] ?? '';
+                        _manualTextController.text = imported['text'] ?? '';
+                        _status =
+                            'Chapitre importé et prêt à corriger ou générer en DOCX.';
+                      });
                     },
                     fileSources: _fileSources,
                     fileSourceControllers: _fileSourceControllers,
