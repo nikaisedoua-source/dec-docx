@@ -85,6 +85,8 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
+      - name: Wait for the Pages artifact to become available
+        run: sleep 15
       - uses: actions/deploy-pages@v4
         id: deploy
   installers:
