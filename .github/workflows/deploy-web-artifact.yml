@@ -1,0 +1,56 @@
+name: Deploy compiled DEC DOCX Web
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release containing DEC-DOCX-Web.zip
+        required: true
+        type: string
+      sha256:
+        description: SHA256 of the verified web archive
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Download the compiled application
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEB_RELEASE: ${{ inputs.release_tag }}
+          REPOSITORY: ${{ github.repository }}
+        run: gh release download "$WEB_RELEASE" --repo "$REPOSITORY" --pattern DEC-DOCX-Web.zip
+      - name: Verify and unpack the web application
+        env:
+          EXPECTED_SHA256: ${{ inputs.sha256 }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, os, pathlib, re, zipfile
+          source = pathlib.Path('DEC-DOCX-Web.zip')
+          expected = os.environ['EXPECTED_SHA256']
+          assert re.fullmatch(r'[0-9a-f]{64}', expected), 'Invalid checksum'
+          assert hashlib.sha256(source.read_bytes()).hexdigest() == expected, 'Checksum mismatch'
+          with zipfile.ZipFile(source) as archive:
+              for name in archive.namelist():
+                  path = pathlib.PurePosixPath(name)
+                  assert not path.is_absolute() and '..' not in path.parts, 'Invalid archive path'
+              archive.extractall('site')
+          assert pathlib.Path('site/index.html').is_file(), 'Missing application entry point'
+          PY
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
+        id: deploy
